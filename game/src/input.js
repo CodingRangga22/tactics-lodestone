@@ -14,6 +14,8 @@ export const KEYMAP = {
   Z: 'undo',
   e: 'end',
   E: 'end',
+  l: 'legend',
+  L: 'legend',
   m: 'mute',
   M: 'mute',
   d: 'difficulty',

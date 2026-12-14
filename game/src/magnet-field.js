@@ -82,6 +82,7 @@ export function pullVector(state, unit) {
   const repel = magnet.polarity < 0;
   const dir = repel ? { dx: -toward.dx, dy: -toward.dy } : toward;
   if (hasStatus(unit, 'tagged')) tiles += 1;
+  if (magnet.boost) tiles += magnet.boost;
   if (!repel) {
     const along = alongX ? Math.abs(dx) : Math.abs(dy);
     const across = alongX ? Math.abs(dy) : Math.abs(dx);

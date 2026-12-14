@@ -1,5 +1,5 @@
 // Autoplay bot: plays every battle to its end with the crew autopilot over many seeds, and fails on a stuck turn, NaN or a crash.
-// Usage: node tools/autoplay.mjs [seeds=20] [difficulty=journeyman] [battleIndex|all]
+// Usage: node tools/autoplay.mjs [seeds=20] [difficulty=journeyman] [battleIndex|all]   (AUTOPLAY_LOG=1 prints seed 1's log)
 import { createBattle } from '../game/src/battle-state.js';
 import { BATTLE_COUNT, layoutBattle } from '../game/src/battles.js';
 import { DEFAULT_CREW } from '../game/src/campaign.js';
@@ -65,6 +65,7 @@ for (const index of indexes) {
   for (let s = 1; s <= seeds; s += 1) {
     try {
       const st = playBattle(index, s, difficulty);
+      if (process.env.AUTOPLAY_LOG && s === 1) for (const l of st.log) console.log(`  r${l.round} ${l.text}`);
       if (st.outcome === 'won') wins += 1;
       rounds += st.round;
       pullKills += st.stats.pullKills;

@@ -9,6 +9,20 @@ function heightDiff(state, from, to) {
   return tileAt(state, to.x, to.y).h - tileAt(state, from.x, from.y).h;
 }
 
+/**
+ * Cover for a ranged shot: a rubble block or crate on the tile beside the target, on the shooter's
+ * side (the step from the target toward the shooter along the longer axis). Returns its name or ''.
+ */
+export function coverBetween(state, user, target) {
+  const dx = user.x - target.x;
+  const dy = user.y - target.y;
+  if (Math.abs(dx) + Math.abs(dy) < 2) return '';
+  const step = Math.abs(dx) >= Math.abs(dy) ? { x: Math.sign(dx), y: 0 } : { x: 0, y: Math.sign(dy) };
+  const t = tileAt(state, target.x + step.x, target.y + step.y);
+  if (!t) return '';
+  return { '#': 'Rubble', c: 'Crate' }[t.t] ?? '';
+}
+
 /** Chance in percent that `user`'s ability `ab` lands on `target`, with the parts that make it. */
 export function hitChance(state, user, ab, target) {
   if (!ab.hit) return { chance: 100, parts: [{ label: 'Sure', value: 100 }] };
@@ -18,9 +32,15 @@ export function hitChance(state, user, ab, target) {
   const dh = heightDiff(state, user, target);
   if (dh > 0) parts.push({ label: 'Uphill', value: -10 * dh });
   if (dh < 0 && ab.ranged) parts.push({ label: 'High ground', value: 5 });
+  if (ab.ranged) {
+    const cover = coverBetween(state, user, target);
+    if (cover) parts.push({ label: `${cover} cover`, value: -10 });
+  }
   if (hasStatus(target, 'marked')) parts.push({ label: 'Marked', value: 15 });
-  if (hasStatus(target, 'braced')) parts.push({ label: 'Braced', value: -10 });
-  if (target.kind === 'rivet_hound' && !ab.ranged) parts.push({ label: 'Nimble hound', value: -5 });
+  if (hasStatus(target, 'braced')) parts.push({ label: 'Target braced', value: -10 });
+  const nimble = ENEMIES[target.kind]?.nimble;
+  if (nimble && !ab.ranged) parts.push({ label: `Nimble ${ENEMIES[target.kind].name.split(' ').pop().toLowerCase()}`, value: -nimble });
+  if (ENEMIES[target.kind]?.flying && !ab.ranged) parts.push({ label: 'Hovering', value: -10 });
   const chance = clamp(parts.reduce((sum, p) => sum + p.value, 0), 10, 100);
   return { chance, parts };
 }
@@ -42,9 +62,18 @@ export function damageRange(state, user, ab, target) {
     bonus += 1;
     parts.push({ label: 'High ground', value: '+1' });
   }
+  if (ab.ironBonus && (target.iron || hasStatus(target, 'tagged'))) {
+    bonus += ab.ironBonus;
+    parts.push({ label: 'Spark on iron', value: `+${ab.ironBonus}` });
+  }
   if (hasStatus(target, 'braced')) {
     bonus -= 2;
     parts.push({ label: 'Target braced', value: '-2' });
+  }
+  const armor = ENEMIES[target.kind]?.armor ?? 0;
+  if (armor && target.side === 'foe') {
+    bonus -= armor;
+    parts.push({ label: 'Armour plate', value: `-${armor}` });
   }
   return { min: Math.max(0, ab.dmg[0] + bonus), max: Math.max(0, ab.dmg[1] + bonus), parts };
 }
@@ -56,11 +85,15 @@ export function killShare(min, max, hp) {
   return (max - hp + 1) / (max - min + 1);
 }
 
-/** The words for a miss: the penalties that cost the most, else the plain odds. */
-export function missReason(hit) {
-  const penalties = hit.parts.filter((p) => typeof p.value === 'number' && p.value < 0).sort((a, b) => a.value - b.value);
-  if (penalties.length === 0) return `${100 - hit.chance}% chance to miss`;
-  return penalties.map((p) => `${p.label.toLowerCase()} ${p.value}%`).join(' · ');
+/**
+ * The words for a miss: every modifier that cut the odds, largest first, and the roll against the
+ * final chance ("rubble cover -10%, target braced -10% · rolled 81 vs 65%"). `roll` is 0-1.
+ */
+export function missReason(hit, roll) {
+  const penalties = hit.parts.slice(1).filter((p) => typeof p.value === 'number' && p.value < 0).sort((a, b) => a.value - b.value);
+  const rolled = `rolled ${Math.min(99, Math.floor(roll * 100))} vs ${hit.chance}%`;
+  if (penalties.length === 0) return `no penalty · ${rolled}`;
+  return `${penalties.map((p) => `${p.label.toLowerCase()} ${p.value}%`).join(', ')} · ${rolled}`;
 }
 
 /** The exact damage an Ironbound attack deals (their blows always land), with its parts. */

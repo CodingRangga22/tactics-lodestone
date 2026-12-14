@@ -1,6 +1,6 @@
 // One battle's whole state (board, units, magnets, round, log, stats): building it from a battle plan, cloning it, logging.
 import { buildTiles } from './board-terrain.js';
-import { makeCrewUnit, makeFoeUnit } from './units.js';
+import { makeCartUnit, makeCrewUnit, makeFoeUnit } from './units.js';
 import { mixSeed } from './random.js';
 
 export const DIFFICULTIES = {
@@ -37,6 +37,8 @@ export function createBattle(plan, crew, seed, difficultyId = 'journeyman') {
       y: p.y,
       active: p.active,
       polarity: p.polarity ?? 1,
+      wreck: p.wreck ?? false,
+      boost: 0,
     })),
     lodestone: null,
     round: 1,
@@ -53,6 +55,8 @@ export function createBattle(plan, crew, seed, difficultyId = 'journeyman') {
   plan.foes.forEach((foe, i) => {
     state.units.push(makeFoeUnit(`f${i}`, foe.kind, foe.x, foe.y, { hp: diff.foeHp, dmg: Math.max(0, diff.foeDmg + (foe.dmg ?? 0)) }));
   });
+  if (plan.cart) state.units.push(makeCartUnit(plan.cart.x, plan.cart.y));
+  if (state.objective.type === 'sabotage') state.objective.targets = state.magnets.filter((m) => m.wreck).length;
   const carrier = state.units.find((u) => u.side === 'crew' && u.kind === 'foreman');
   state.lodestone = {
     id: 'lode',

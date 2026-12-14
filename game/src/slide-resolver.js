@@ -51,7 +51,8 @@ export function travel(state, unit, dir, tiles, cause) {
       if (!unit.ko) addStatus(unit, 'stunned', 1);
       break;
     }
-    if (unit.boss && (ter.slide === 'fall' || ter.slide === 'sink')) {
+    const hole = ter.slide === 'fall' || ter.slide === 'sink';
+    if (unit.boss && hole) {
       // Bosses are too broad to go over the edge: they teeter on the brink and take a knock.
       event.end = 'brink';
       hurt(unit, BOSS_BRINK_DAMAGE, 'brink');
@@ -61,11 +62,15 @@ export function travel(state, unit, dir, tiles, cause) {
     unit.y = ny;
     event.path.push({ x: nx, y: ny });
     const drop = here.h - next.h;
-    if (drop >= 2 && ter.slide !== 'fall' && ter.slide !== 'sink') {
+    if (drop >= 2 && !unit.flying && ter.slide !== 'fall' && ter.slide !== 'sink') {
       if (hurt(unit, 2 * (drop - 1), 'drop')) {
         event.end = 'ko';
         break;
       }
+    }
+    if (unit.flying && (hole || ter.slide === 'burn')) {
+      // A hovering drone sails over pits, water and slag.
+      continue;
     }
     if (ter.slide === 'fall') {
       knockOut(state, unit, 'fell');
@@ -79,7 +84,11 @@ export function travel(state, unit, dir, tiles, cause) {
     }
     if (ter.slide === 'burn') {
       event.end = 'forge';
-      if (!hurt(unit, ter.hurt, 'forge')) addStatus(unit, 'burning', 2);
+      if (unit.boss) {
+        // The forge is the one thing that can unmake a boss: it melts.
+        event.hurts.push({ id: unit.id, dmg: unit.hp, why: 'forge', ko: true });
+        knockOut(state, unit, 'forge');
+      } else if (!hurt(unit, ter.hurt, 'forge')) addStatus(unit, 'burning', 2);
       else unit.koWhy = 'forge';
       break;
     }
@@ -114,7 +123,7 @@ const END_WORDS = {
 
 /** "RIVET HOUND pulled 2 INTO THE PIT" and the like, for the log and the chain line. */
 export function describeTravel(state, unit, event) {
-  const verb = event.cause === 'pull' ? 'pulled' : event.cause === 'repel' ? 'repelled' : event.cause === 'hook' ? 'hooked' : 'shoved';
+  const verb = { pull: 'pulled', repel: 'repelled', hook: 'hooked', drag: 'dragged' }[event.cause] ?? 'shoved';
   let tail = END_WORDS[event.end] ?? '';
   if (event.end === 'crash') {
     const other = state.units.find((u) => u.id === event.other);

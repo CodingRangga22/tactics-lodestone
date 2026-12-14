@@ -41,7 +41,7 @@ export const TERRAIN_TOP = {
   crate: '#d3a466',
   pit: '#b78550',
   deep: '#1f6f7b',
-  forge: '#4b2f24',
+  forge: '#e0662a',
   pylon: '#c4955c',
 };
 

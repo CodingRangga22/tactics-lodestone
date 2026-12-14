@@ -59,12 +59,19 @@ function insideDiamond(pts, px, py) {
   return Math.abs(px - c.x) / hw + Math.abs(py - c.y) / hh <= 1;
 }
 
-/** The tile whose top face is under the screen point, front-most first; null if none. */
-export function pickTile(proj, heightAt, px, py) {
+/**
+ * The tile whose top face is under the screen point, front-most first; null if none. `prefer`
+ * (a Set of "x,y"): when one of those tiles is under the point too, it wins even if a taller tile
+ * in front overlaps it (a low target tile stays clickable behind a terrace).
+ */
+export function pickTile(proj, heightAt, px, py, prefer = null) {
   const order = drawOrder(proj.w, proj.h);
+  let first = null;
   for (let i = order.length - 1; i >= 0; i -= 1) {
     const { x, y } = order[i];
-    if (insideDiamond(diamond(proj, x, y, heightAt(x, y)), px, py)) return { x, y };
+    if (!insideDiamond(diamond(proj, x, y, heightAt(x, y)), px, py)) continue;
+    if (!prefer || prefer.has(`${x},${y}`)) return { x, y };
+    if (!first) first = { x, y };
   }
-  return null;
+  return first;
 }

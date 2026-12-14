@@ -29,6 +29,15 @@ export function makeCrewUnit(id, classId, name, x, y, bonus = {}) {
   };
 }
 
+/** The escort battles' iron-wheeled ore cart: it rolls itself, and the magnet pulls it like any iron. */
+export function makeCartUnit(x, y, hp = 14) {
+  return {
+    id: 'cart', side: 'cart', kind: 'cart', cart: true, name: 'Ore Cart', title: 'ESCORT', x, y, hp, maxHp: hp,
+    move: 2, jump: 1, iron: true, heavy: true, flying: false, boss: false, dmgBonus: 0, abilities: [], status: {},
+    moved: true, acted: true, ko: false, koWhy: '',
+  };
+}
+
 /** Make an Ironbound unit of an enemy kind, standing at (x, y). */
 export function makeFoeUnit(id, kindId, x, y, scale = {}) {
   const def = ENEMIES[kindId];
@@ -47,6 +56,7 @@ export function makeFoeUnit(id, kindId, x, y, scale = {}) {
     jump: def.jump ?? 1,
     iron: def.iron,
     heavy: def.heavy ?? false,
+    flying: def.flying ?? false,
     boss: def.boss ?? false,
     dmgBonus: scale.dmg ?? 0,
     abilities: [],
@@ -87,7 +97,10 @@ export function unitLabel(unit) {
  */
 export function damageUnit(state, unit, amount, why) {
   if (unit.ko || amount <= 0) return { dealt: 0, ko: false };
-  const dealt = Math.min(unit.hp, amount);
+  // In a forge battle the boss cannot be beaten down: blows stop at 1 HP, only the forge melts it.
+  const shrugs = state.objective?.type === 'forge' && unit.boss && why !== 'forge';
+  const dealt = Math.min(shrugs ? unit.hp - 1 : unit.hp, amount);
+  if (dealt <= 0) return { dealt: 0, ko: false };
   unit.hp -= dealt;
   if (unit.hp <= 0) {
     knockOut(state, unit, why);
@@ -111,7 +124,7 @@ export function knockOut(state, unit, why) {
     lode.lost = why === 'fell' || why === 'sank';
     lode.active = !lode.lost;
   }
-  state.stats[unit.side === 'crew' ? 'crewLost' : 'foesDown'] += 1;
+  if (unit.side !== 'cart') state.stats[unit.side === 'crew' ? 'crewLost' : 'foesDown'] += 1;
   if (why === 'fell' || why === 'sank' || why === 'forge') state.stats.terrainKills += unit.side === 'foe' ? 1 : 0;
 }
 

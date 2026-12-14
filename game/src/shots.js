@@ -1,8 +1,8 @@
-// The screenshot scenes behind ?shot=cover|docks|chain|title&seed=N: each plays the real rules from a fresh battle with the crew autopilot to a fixed seed.
+// The screenshot scenes behind ?shot=cover|miss|chain|route|crew|title&seed=N: each plays the real rules from a fresh battle with the crew autopilot to a fixed seed.
 import { ABILITIES, abilityTargets, applyAbility } from './abilities.js';
 import { cloneState, createBattle } from './battle-state.js';
 import { layoutBattle } from './battles.js';
-import { DEFAULT_CREW } from './campaign.js';
+import { DEFAULT_CREW, buyUpgrade, newCampaign } from './campaign.js';
 import { applyCrewPlan, crewPlanOrder, planCrewUnit } from './crew-autopilot.js';
 import { forecastPull, slideKills } from './combat-forecast.js';
 import { commitAbility, createSession, endCrewTurn, isBusy, updateSession } from './battle-controller.js';
@@ -74,17 +74,43 @@ function bestCoverAction(state, skipId) {
  * COVER: mid-battle, a Stonewright lines up a blow on a foe the end-of-round pull will then drag
  * into a pit. Searches a fixed range of seeds and early rounds (deterministically) for the moment.
  */
-function stageCover(seed) {
-  let pick = null;
-  for (let s = seed; s < seed + 12; s += 1) {
-    const state = battleSession(0, s).state;
-    for (let round = 0; round < 3 && !state.outcome; round += 1) {
-      const b = bestCoverAction(state);
-      if (b && (!pick || b.s > pick.b.s)) pick = { s, round, b };
-      playRounds(state, 1);
+/** Figures standing shoulder to shoulder hide each other's HP bars: count the touching pairs. */
+function crowding(state) {
+  const live = state.units.filter((u) => !u.ko);
+  let n = 0;
+  for (let i = 0; i < live.length; i += 1) {
+    for (let j = i + 1; j < live.length; j += 1) {
+      if (Math.abs(live[i].x - live[j].x) <= 1 && Math.abs(live[i].y - live[j].y) <= 1) n += 1;
     }
   }
-  const session = battleSession(0, pick ? pick.s : seed);
+  return n;
+}
+
+/** The cover search: across the first quarry battles, seeds and early rounds, the clearest strong moment. */
+export function coverCandidates(seed) {
+  const list = [];
+  for (const index of COVER_BATTLES) {
+    for (let s = seed; s < seed + 16; s += 1) {
+      const state = battleSession(index, s).state;
+      for (let round = 0; round < 3 && !state.outcome; round += 1) {
+        const b = bestCoverAction(state);
+        const foes = state.units.filter((u) => u.side === 'foe' && !u.ko).length;
+        const crew = state.units.filter((u) => u.side === 'crew' && !u.ko).length;
+        const crowd = crowding(state);
+        if (b && crew === 5 && foes >= 4) list.push({ index, s, round, b, crowd, score: b.s - crowd * 6 + foes * 3 });
+        playRounds(state, 1);
+      }
+    }
+  }
+  return list.sort((a, b) => b.score - a.score);
+}
+
+const COVER_BATTLES = [0, 1, 2];
+
+function stageCover(seed) {
+  const pick = coverCandidates(seed)[0] ?? null;
+  const index = pick ? pick.index : 0;
+  const session = battleSession(index, pick ? pick.s : seed);
   const state = session.state;
   playRounds(state, pick ? pick.round : 1);
   let best = bestCoverAction(state);
@@ -98,10 +124,10 @@ function stageCover(seed) {
       su.x = plan.moveTo.x;
       su.y = plan.moveTo.y;
       su.moved = true;
-      commitAbility(session, su, plan.abId, plan.target);
+      const res = commitAbility(session, su, plan.abId, plan.target);
       settle(session);
       const again = bestCoverAction(state, striker.id);
-      if (!again || again.s < best.s) {
+      if (!res.hit || !again || again.s < best.s) {
         session.state = before;
         session.popups.length = 0;
         session.anims.clear();
@@ -113,14 +139,17 @@ function stageCover(seed) {
     session.ui.ability = best.abId;
     session.ui.target = best.t;
   }
+  // The cover carries the content strip along the very bottom, in place of the key hints.
+  session.showStrip = true;
   session.time += 0.3;
   return { screen: 'battle', session };
 }
 
-/** DOCKS: the second map mid-battle, right after a shot misses (its reason in the log and on the board). */
-function stageDocks(seed) {
+/** MISS: another region's map mid-battle, right after a shot misses (its reason in the log and on the board), terrain key open. */
+function stageMiss(index, seed) {
   for (let s = seed; s < seed + 40; s += 1) {
-    const session = battleSession(1, s);
+    const session = battleSession(index, s);
+    session.ui.legendOpen = true;
     const state = session.state;
     playRounds(state, 1);
     for (const u of crewPlanOrder(state)) {
@@ -143,7 +172,9 @@ function stageDocks(seed) {
       }
     }
   }
-  return { screen: 'battle', session: battleSession(1, seed) };
+  const fallback = battleSession(index, seed);
+  fallback.ui.legendOpen = true;
+  return { screen: 'battle', session: fallback };
 }
 
 /** CHAIN: the end-of-round pull resolving, several Ironbound lost to the field in one turn. */
@@ -167,11 +198,11 @@ function crewRound(state) {
   }
 }
 
-function stageChain(seed) {
+function stageChain(index, seed) {
   // Search: which seed and round gives the biggest pull?
   let best = { score: -1, seed, round: 0 };
   for (let s = seed; s < seed + 30; s += 1) {
-    const state = battleSession(0, s).state;
+    const state = battleSession(index, s).state;
     for (let round = 0; round < 5 && !state.outcome; round += 1) {
       crewRound(state);
       if (state.outcome) break;
@@ -185,7 +216,7 @@ function stageChain(seed) {
     }
   }
   // Replay it and stop the clock just after the CHAIN PULL callout lands.
-  const session = battleSession(0, best.seed);
+  const session = battleSession(index, best.seed);
   const state = session.state;
   for (let round = 0; round < best.round; round += 1) {
     crewRound(state);
@@ -207,11 +238,28 @@ function stageChain(seed) {
   return { screen: 'battle', session };
 }
 
+/** ROUTE: a campaign a third of the way in: battles won, scrap earned and spent at camp. */
+function stageRoute(seed) {
+  const campaign = newCampaign(seed, 'journeyman', ['foreman', 'hookwright', 'slinger', 'quarrier', 'coilwright']);
+  for (let i = 0; i < 8; i += 1) campaign.won.push(i);
+  campaign.battle = 8;
+  campaign.reached = 8;
+  campaign.scrap = 31;
+  buyUpgrade(campaign, 1, 'unlock');
+  buyUpgrade(campaign, 2, 'dmg');
+  buyUpgrade(campaign, 0, 'hp');
+  buyUpgrade(campaign, 3, 'unlock');
+  return { screen: 'route', campaign, route: { selected: 8, focus: 0 } };
+}
+
 /** Set up the named scene; returns what main.js should draw. */
 export function stageShot(name, seed) {
   if (name === 'cover') return stageCover(seed);
-  if (name === 'docks') return stageDocks(seed);
-  if (name === 'chain') return stageChain(seed);
+  if (name === 'miss') return stageMiss(12, seed);
+  if (name === 'chain') return stageChain(9, seed);
+  if (name === 'route') return stageRoute(seed);
+  if (name === 'crew') return { screen: 'crew', crewPick: { picks: ['foreman', 'hookwright', 'slinger', 'mason', 'mender'], cursor: 7 } };
+  if (name === 'howto') return { screen: 'howto' };
+  if (name === 'codex') return { screen: 'codex', codex: { tab: 2, entry: 16 } };
   return { screen: 'title' };
 }
-

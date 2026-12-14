@@ -3,6 +3,7 @@ import { addLog } from './battle-state.js';
 import { applyFoePlan, decideFoe, foeOrder } from './enemy-ai.js';
 import { isLethal, resolvePull } from './slide-resolver.js';
 import { expireStatuses, hasStatus } from './statuses.js';
+import { judgeObjective, outcomeLine, rollCart, tallyRound } from './objectives.js';
 import { damageUnit, liveUnits, unitById, unitLabel } from './units.js';
 
 /** Crew members that have not acted yet this round. */
@@ -13,6 +14,7 @@ export function crewToAct(state) {
 /** The end of the crew's turn: the magnet field pulls. Returns the slide events. */
 export function runPullPhase(state) {
   state.phase = 'pull';
+  state.lastCart = rollCart(state);
   const events = resolvePull(state);
   let kills = 0;
   for (const ev of events) {
@@ -26,6 +28,9 @@ export function runPullPhase(state) {
   }
   state.stats.pullKills += kills;
   state.stats.biggestChain = Math.max(state.stats.biggestChain, kills);
+  // An overcharge lasts for one pull.
+  for (const m of state.magnets) m.boost = 0;
+  if (state.lodestone) state.lodestone.boost = 0;
   state.lastPull = { events, kills, round: state.round };
   if (kills >= 2) addLog(state, `CHAIN PULL: ${kills} Ironbound lost to the field`, 'good');
   state.phase = 'foe';
@@ -62,39 +67,35 @@ export function endRound(state) {
     }
     expireStatuses(unit);
   }
+  if (!checkOutcome(state)) tallyRound(state);
   const outcome = checkOutcome(state, true);
   if (!outcome) {
     state.round += 1;
     state.phase = 'crew';
     for (const unit of state.units) {
+      if (unit.side === 'cart') continue;
       unit.acted = false;
       unit.moved = false;
+      if (unit.side === 'crew' && hasStatus(unit, 'stunned')) {
+        // A stunned Stonewright sits this round out.
+        unit.acted = true;
+        unit.moved = true;
+        addLog(state, `${unitLabel(unit)} is stunned and loses this turn`, 'bad');
+      }
     }
     addLog(state, `ROUND ${state.round}`, 'info');
   }
   return events;
 }
 
-/**
- * Won, lost or still on. rout: every foe down. survive: last until the round limit. forge: the
- * named boss down. Any objective is lost when the crew is gone or (for rout) the rounds run out.
- */
+/** Won, lost or still on, by the battle's objective (see objectives.js). */
 export function checkOutcome(state, roundEnding = false) {
   if (state.outcome) return state.outcome;
-  const obj = state.objective;
-  const crew = liveUnits(state, 'crew');
-  const foes = liveUnits(state, 'foe');
-  let outcome = null;
-  if (crew.length === 0) outcome = 'lost';
-  else if (obj.type === 'rout' && foes.length === 0) outcome = 'won';
-  else if (obj.type === 'boss' && !foes.some((f) => f.boss)) outcome = 'won';
-  else if (obj.type === 'survive' && roundEnding && state.round >= obj.maxRounds) outcome = 'won';
-  else if (obj.type === 'survive' && foes.length === 0) outcome = 'won';
-  else if (roundEnding && state.round >= obj.maxRounds) outcome = 'lost';
+  const outcome = judgeObjective(state, roundEnding);
   if (outcome) {
     state.outcome = outcome;
     state.phase = outcome;
-    addLog(state, outcome === 'won' ? 'VICTORY: the quarry is held' : 'DEFEAT: the Ironbound hold the quarry', outcome === 'won' ? 'good' : 'bad');
+    addLog(state, outcomeLine(state, outcome), outcome === 'won' ? 'good' : 'bad');
   }
   return outcome;
 }

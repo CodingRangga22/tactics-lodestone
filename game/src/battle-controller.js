@@ -39,7 +39,7 @@ function touch(session) {
 }
 
 function popup(session, tx, ty, text, color, extra = {}) {
-  session.popups.push({ tx, ty, text, color, born: session.time + (extra.delay ?? 0), life: extra.life ?? 1.3, size: extra.size, sub: extra.sub });
+  session.popups.push({ tx, ty, text, color, unit: extra.unit ?? null, born: session.time + (extra.delay ?? 0), life: extra.life ?? 1.3, size: extra.size, sub: extra.sub });
   if (session.popups.length > 40) session.popups.shift();
 }
 
@@ -105,17 +105,14 @@ export function updateSession(session, dt) {
 
 // ------------------------------------------------------------------ playing out events
 
-const END_POP = { pit: 'INTO THE PIT!', sink: 'SANK!', forge: 'INTO THE FORGE!', crash: 'CRASH!', wall: 'CRASH!', ledge: 'LEDGE!', sand: 'SAND', brink: 'BRINK!' };
-
 /** Show one slide: animate it and pop its consequence. Returns its duration. */
 function showSlide(session, ev, delay) {
   const dur = animate(session, ev.unit, ev.from, ev.path, delay, STEP_TILE, ev.end);
-  const last = ev.path.length ? ev.path[ev.path.length - 1] : ev.from;
-  const label = END_POP[ev.end];
-  if (label) popup(session, last.x, last.y, label, ev.end === 'crash' || ev.end === 'wall' ? '#ffd166' : '#ff5a3a', { delay: dur, size: 20, life: 2.6 });
+  // The slider's own ending is its end chip on the board; anyone it crashed into gets a number.
   for (const h of ev.hurts) {
+    if (h.id === ev.unit) continue;
     const u = unitById(session.state, h.id);
-    if (h.dmg > 0) popup(session, u.x, u.y, `-${h.dmg}`, u.side === 'crew' ? '#ff6a5a' : '#ffe08a', { delay: dur + 0.15, size: 24 });
+    if (h.dmg > 0) popup(session, u.x, u.y, `-${h.dmg}`, u.side === 'crew' ? '#ff6a5a' : '#ffe08a', { delay: dur + 0.15, size: 24, unit: h.id, sub: 'CRASH' });
   }
   return dur;
 }
@@ -126,14 +123,14 @@ function showResult(session, result) {
   for (const ev of result.events) {
     if (ev.type === 'hit') {
       const u = unitById(session.state, ev.unit);
-      popup(session, ev.x, ev.y, `-${ev.dmg}`, u.side === 'crew' ? '#ff6a5a' : '#ffe08a', { size: ev.counter ? 22 : 30, sub: ev.counter ? 'COUNTER' : ev.ko ? 'KO' : undefined });
+      popup(session, ev.x, ev.y, `-${ev.dmg}`, u.side === 'crew' ? '#ff6a5a' : '#ffe08a', { size: ev.counter ? 22 : 30, sub: ev.counter ? 'COUNTER' : ev.ko ? 'KO' : undefined, unit: ev.unit });
       if (ev.ko) session.fades.push({ id: ev.unit, start: session.time + 0.3 });
       sfx('hit');
     } else if (ev.type === 'miss') {
-      popup(session, ev.x, ev.y, 'MISS', '#ffd166', { size: 26, sub: ev.why, life: 2.2 });
+      popup(session, ev.x, ev.y, 'MISS', '#ffd166', { size: 24, sub: ev.why, life: 2.4, unit: ev.unit });
       sfx('miss');
     } else if (ev.type === 'status') {
-      popup(session, ev.x, ev.y, ev.status.toUpperCase(), '#7fdcff', { size: 16, delay: 0.25 });
+      popup(session, ev.x, ev.y, ev.status.toUpperCase(), '#7fdcff', { size: 16, delay: 0.25, unit: ev.unit });
     } else if (ev.type === 'slide') {
       dur = Math.max(dur, showSlide(session, ev.event, 0.15));
       sfx('slide');
@@ -400,11 +397,11 @@ function queueFoes(session) {
       for (const ev of res.events) {
         if (ev.type === 'walk') dur = animate(session, foe.id, from, ev.path, 0, 0.09);
         if (ev.type === 'hit') {
-          popup(session, ev.x, ev.y, `-${ev.dmg}`, '#ff6a5a', { delay: dur + 0.05, size: 30, sub: ev.ko ? 'KO' : undefined });
+          popup(session, ev.x, ev.y, `-${ev.dmg}`, '#ff6a5a', { delay: dur + 0.05, size: 30, sub: ev.ko ? 'KO' : undefined, unit: ev.unit });
           if (ev.ko) session.fades.push({ id: ev.unit, start: session.time + dur + 0.3 });
           setTimeout(() => sfx('hit'), (dur + 0.05) * 1000);
         }
-        if (ev.type === 'skip') popup(session, ev.x, ev.y, 'STUNNED', '#ffd166', { size: 18 });
+        if (ev.type === 'skip') popup(session, ev.x, ev.y, 'STUNNED', '#ffd166', { size: 18, unit: ev.unit });
       }
       checkOutcome(state);
       return dur + 0.45;
@@ -416,7 +413,7 @@ function queueFoes(session) {
       return 0;
     }
     const events = endRound(state);
-    for (const ev of events) popup(session, ev.x, ev.y, `-${ev.dmg}`, '#ff9a3d', { size: 22, sub: 'BURN' });
+    for (const ev of events) popup(session, ev.x, ev.y, `-${ev.dmg}`, '#ff9a3d', { size: 22, sub: 'BURN', unit: ev.unit });
     if (state.outcome) {
       finishBattle(session);
       return 0.4;

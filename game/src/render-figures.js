@@ -1,14 +1,12 @@
 // Draws every figure in code: Stonewright crew (humanoids with class gear and the teal crew sash) and the Ironbound body plans, plus HP bars.
 import { CLASSES } from './classes.js';
-import { ENEMIES } from './enemies.js';
 import { drawHorseshoe } from './render-board.js';
+import { drawFoe, foeFigureHeight } from './render-foes.js';
 import { COLORS, FONT, alpha, shade } from './palette.js';
 import { listStatuses } from './statuses.js';
 
 const SASH = '#2fd3c0';
 const SKIN = ['#e2b48a', '#c98c5f', '#a8704a', '#edc6a0', '#8d5a3b'];
-const IRON = '#8d969f';
-const IRON_DARK = '#4c535b';
 const RIVET = '#e08a45';
 
 function rr(ctx, x, y, w, h, r) {
@@ -45,7 +43,7 @@ function rim(ctx, draw) {
 function drawCrew(ctx, unit, s, carrying) {
   const cls = CLASSES[unit.kind];
   const skin = SKIN[(unit.id.charCodeAt(1) ?? 0) % SKIN.length];
-  const broad = unit.kind === 'mason' ? 1.18 : 1;
+  const broad = { mason: 1.18, warden: 1.24, quarrier: 1.1, mender: 0.92, coilwright: 0.94 }[unit.kind] ?? 1;
   ctx.save();
   ctx.scale(s, s);
   // Lodestone on the Foreman's back.
@@ -77,6 +75,7 @@ function drawCrew(ctx, unit, s, carrying) {
     ctx.fillRect(-9, -5, 18, 3);
     ctx.restore();
   }
+  drawGearBehind(ctx, cls.gear);
   // Legs and boots.
   const boot = cls.iron ? '#5d6670' : '#3c2a1f';
   ctx.fillStyle = '#4b3b2f';
@@ -127,10 +126,11 @@ function drawCrew(ctx, unit, s, carrying) {
   const pose = cls.gear;
   ctx.beginPath();
   ctx.moveTo(-tw + 1, -43);
-  if (pose === 'sling') ctx.lineTo(-tw - 6, -62);
+  if (pose === 'sling' || pose === 'coil') ctx.lineTo(-tw - 6, -62);
+  else if (pose === 'shield' || pose === 'bellows') ctx.lineTo(-tw - 8, -36);
   else ctx.lineTo(-tw - 3, -27);
   ctx.moveTo(tw - 1, -43);
-  if (pose === 'hook') ctx.lineTo(tw + 10, -36);
+  if (pose === 'hook' || pose === 'pick' || pose === 'plank') ctx.lineTo(tw + 10, -36);
   else if (pose === 'sledge') ctx.lineTo(tw - 4, -30);
   else ctx.lineTo(tw + 3, -27);
   ctx.stroke();
@@ -184,6 +184,76 @@ function drawCrew(ctx, unit, s, carrying) {
     ctx.lineTo(-14, -55);
     ctx.lineTo(-12, -60);
     ctx.fill();
+  } else if (cls.hat === 'cap') {
+    ctx.fillStyle = '#6a4a2e';
+    ctx.beginPath();
+    ctx.arc(0, -59, 8, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(0, -60, 13, 3);
+    ctx.fillStyle = '#ffd36a';
+    ctx.beginPath();
+    ctx.arc(-1, -64, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (cls.hat === 'kerchief') {
+    ctx.fillStyle = '#e8d27a';
+    ctx.beginPath();
+    ctx.arc(0, -58, 8, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.lineTo(-9, -60);
+    ctx.lineTo(-14, -52);
+    ctx.lineTo(-7, -58);
+    ctx.fill();
+  } else if (cls.hat === 'wide') {
+    ctx.fillStyle = '#5e3a5a';
+    ctx.beginPath();
+    ctx.ellipse(0, -61, 16, 3.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, -62, 7, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-1.5, -68, 3, 6);
+    ctx.fillRect(-3, -66.5, 6, 3);
+  } else if (cls.hat === 'goggles') {
+    ctx.fillStyle = '#3a2a22';
+    ctx.beginPath();
+    ctx.arc(0, -58, 7.8, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#c87a3a';
+    ctx.fillRect(-8, -60, 16, 3);
+    for (const gx of [-3, 4]) {
+      ctx.fillStyle = '#5a3a22';
+      ctx.beginPath();
+      ctx.arc(gx, -60, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#8fe6ff';
+      ctx.beginPath();
+      ctx.arc(gx, -60, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (cls.hat === 'greathelm') {
+    ctx.fillStyle = twoTone(ctx, '#8d969f', -9, 9);
+    rr(ctx, -9, -68, 18, 16, 4);
+    ctx.fill();
+    ctx.fillStyle = '#1e2226';
+    ctx.fillRect(-7, -61, 14, 2);
+    ctx.fillStyle = '#d23d2c';
+    ctx.beginPath();
+    ctx.moveTo(0, -68);
+    ctx.quadraticCurveTo(-10, -80, -14, -70);
+    ctx.quadraticCurveTo(-6, -74, 0, -66);
+    ctx.fill();
+  } else if (cls.hat === 'mask') {
+    ctx.fillStyle = '#3a2418';
+    ctx.beginPath();
+    ctx.arc(0, -58, 7.8, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#4c535b';
+    rr(ctx, -2, -58, 10, 7, 2);
+    ctx.fill();
+    ctx.fillStyle = '#8d969f';
+    ctx.beginPath();
+    ctx.arc(7, -54, 2.6, 0, Math.PI * 2);
+    ctx.fill();
   } else if (cls.hat === 'helm') {
     ctx.fillStyle = '#7d8791';
     ctx.beginPath();
@@ -227,6 +297,7 @@ function drawCrew(ctx, unit, s, carrying) {
     ctx.arc(-tw - 6, -72, 12, Math.PI * 1.1, Math.PI * 1.9);
     ctx.stroke();
   }
+  drawGearFront(ctx, pose, tw);
   if (pose === 'slab') {
     ctx.fillStyle = twoTone(ctx, '#c8a477', -12, 16);
     rr(ctx, 2, -44, 16, 30, 3);
@@ -246,305 +317,168 @@ function drawCrew(ctx, unit, s, carrying) {
   ctx.restore();
 }
 
-// ------------------------------------------------------------------ the Ironbound
-
-function rivets(ctx, pts) {
-  ctx.fillStyle = RIVET;
-  for (const [x, y] of pts) {
+/** Class gear carried on the back: the Plankwright's planks, the Stoker's bellows, the Mender's satchel. */
+function drawGearBehind(ctx, gear) {
+  if (gear === 'plank') {
+    ctx.fillStyle = '#b68a52';
+    ctx.save();
+    ctx.rotate(-0.35);
+    rr(ctx, -2, -76, 7, 52, 1.5);
+    ctx.fill();
+    ctx.fillStyle = '#9a7040';
+    rr(ctx, 6, -72, 7, 48, 1.5);
+    ctx.fill();
+    ctx.restore();
+  } else if (gear === 'satchel') {
+    ctx.fillStyle = '#7a5230';
+    rr(ctx, 4, -42, 14, 16, 3);
+    ctx.fill();
+    ctx.fillStyle = '#f2f2f2';
+    ctx.fillRect(9, -38, 4, 9);
+    ctx.fillRect(6.5, -35.5, 9, 4);
+  } else if (gear === 'bellows') {
+    ctx.fillStyle = '#6a3a22';
     ctx.beginPath();
-    ctx.arc(x, y, 1.4, 0, Math.PI * 2);
+    ctx.moveTo(4, -50);
+    ctx.lineTo(22, -40);
+    ctx.lineTo(4, -28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#3a2418';
+    ctx.lineWidth = 1;
+    for (const k of [0.3, 0.55, 0.8]) {
+      ctx.beginPath();
+      ctx.moveTo(4 + 18 * k, -50 + 10 * k);
+      ctx.lineTo(4 + 18 * k, -28 - 12 * k);
+      ctx.stroke();
+    }
+  }
+}
+
+/** Class gear held in front: pick, mallet, copper coil, tower shield, Stoker's nozzle. */
+function drawGearFront(ctx, pose, tw) {
+  if (pose === 'pick') {
+    ctx.strokeStyle = '#7a5230';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(tw + 8, -30);
+    ctx.lineTo(tw + 14, -56);
+    ctx.stroke();
+    ctx.strokeStyle = '#aab4bd';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(tw + 2, -52);
+    ctx.quadraticCurveTo(tw + 14, -62, tw + 26, -52);
+    ctx.stroke();
+  } else if (pose === 'plank') {
+    ctx.fillStyle = '#6f7a84';
+    rr(ctx, tw + 6, -46, 12, 8, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#7a5230';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(tw + 12, -38);
+    ctx.lineTo(tw + 10, -24);
+    ctx.stroke();
+  } else if (pose === 'satchel') {
+    ctx.strokeStyle = '#8a6a44';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(tw + 4, -6);
+    ctx.lineTo(tw + 4, -70);
+    ctx.stroke();
+    ctx.fillStyle = '#7be08a';
+    ctx.beginPath();
+    ctx.arc(tw + 4, -72, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (pose === 'coil') {
+    ctx.strokeStyle = '#e09a52';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 5; i += 1) {
+      ctx.beginPath();
+      ctx.ellipse(-tw - 6, -64 - i * 3.4, 5, 2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(160,240,255,0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-tw - 6, -82);
+    ctx.lineTo(-tw - 1, -88);
+    ctx.lineTo(-tw - 7, -91);
+    ctx.lineTo(-tw - 2, -97);
+    ctx.stroke();
+  } else if (pose === 'shield') {
+    ctx.fillStyle = twoTone(ctx, '#7a5ab4', -tw - 18, -tw + 2);
+    rr(ctx, -tw - 16, -56, 18, 40, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#8d969f';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(-tw - 16, -56, 18, 40);
+    ctx.fillStyle = '#e0b45a';
+    ctx.beginPath();
+    ctx.arc(-tw - 7, -36, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (pose === 'bellows') {
+    ctx.strokeStyle = '#4c535b';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-tw - 8, -36);
+    ctx.lineTo(-tw - 18, -38);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,140,60,0.85)';
+    ctx.beginPath();
+    ctx.moveTo(-tw - 18, -38);
+    ctx.lineTo(-tw - 30, -44);
+    ctx.lineTo(-tw - 28, -38);
+    ctx.lineTo(-tw - 31, -33);
+    ctx.closePath();
     ctx.fill();
   }
 }
 
-function eye(ctx, x, y, r = 2) {
-  const g = ctx.createRadialGradient(x, y, 0, x, y, r * 3);
-  g.addColorStop(0, '#fff2b0');
-  g.addColorStop(0.3, '#ff8a2a');
-  g.addColorStop(1, 'rgba(255,90,20,0)');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, r * 3, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function drawHound(ctx, s) {
+/** The escort battles' ore cart: a timber box heaped with ore on four iron wheels. */
+function drawCart(ctx, s) {
   ctx.save();
   ctx.scale(s, s);
-  ctx.strokeStyle = IRON_DARK;
-  ctx.lineWidth = 3.5;
-  ctx.lineCap = 'round';
-  for (const [x, k] of [[-14, 1], [-8, -1], [10, 1], [15, -1]]) {
-    ctx.beginPath();
-    ctx.moveTo(x, -16);
-    ctx.lineTo(x + k * 3, -8);
-    ctx.lineTo(x, -1);
-    ctx.stroke();
-  }
-  ctx.fillStyle = twoTone(ctx, IRON, -22, 22);
-  ctx.beginPath();
-  ctx.ellipse(0, -20, 21, 9, -0.05, 0, Math.PI * 2);
-  ctx.fill();
-  // spine plates
-  ctx.fillStyle = IRON_DARK;
-  for (let i = 0; i < 4; i += 1) {
-    ctx.beginPath();
-    ctx.moveTo(-12 + i * 7, -28);
-    ctx.lineTo(-9 + i * 7, -34);
-    ctx.lineTo(-6 + i * 7, -28);
-    ctx.fill();
-  }
-  // tail
-  ctx.strokeStyle = IRON_DARK;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(19, -22);
-  ctx.lineTo(28, -30);
-  ctx.stroke();
-  // head and jaw
-  ctx.fillStyle = twoTone(ctx, '#9aa3ab', -34, -14);
-  ctx.beginPath();
-  ctx.moveTo(-17, -28);
-  ctx.lineTo(-32, -26);
-  ctx.lineTo(-34, -20);
-  ctx.lineTo(-17, -16);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = IRON_DARK;
-  ctx.beginPath();
-  ctx.moveTo(-18, -16);
-  ctx.lineTo(-33, -17);
-  ctx.lineTo(-30, -12);
-  ctx.lineTo(-18, -12);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#e8e8e0';
-  for (let i = 0; i < 4; i += 1) ctx.fillRect(-31 + i * 3.4, -17, 1.6, 2.4);
-  // ears
-  ctx.fillStyle = IRON_DARK;
-  ctx.beginPath();
-  ctx.moveTo(-20, -28);
-  ctx.lineTo(-17, -36);
-  ctx.lineTo(-15, -27);
-  ctx.fill();
-  eye(ctx, -26, -24, 1.8);
-  rivets(ctx, [[-8, -20], [-1, -18], [6, -20], [13, -19]]);
-  rim(ctx, () => {
-    ctx.beginPath();
-    ctx.ellipse(0, -20, 21, 9, -0.05, Math.PI * 0.75, Math.PI * 1.3);
-  });
-  ctx.restore();
-}
-
-function drawGolem(ctx, s) {
-  ctx.save();
-  ctx.scale(s, s);
-  // legs
-  ctx.fillStyle = IRON_DARK;
-  rr(ctx, -15, -22, 11, 22, 3);
-  ctx.fill();
-  rr(ctx, 4, -22, 11, 22, 3);
-  ctx.fill();
-  // body
-  ctx.fillStyle = twoTone(ctx, '#868f98', -22, 22);
-  rr(ctx, -21, -62, 42, 42, 8);
-  ctx.fill();
-  // furnace grill
-  const fg = ctx.createRadialGradient(0, -40, 2, 0, -40, 14);
-  fg.addColorStop(0, '#ffd27a');
-  fg.addColorStop(0.5, '#ff7a2a');
-  fg.addColorStop(1, '#5a1c0c');
-  ctx.fillStyle = fg;
-  rr(ctx, -10, -49, 20, 16, 3);
-  ctx.fill();
-  ctx.strokeStyle = '#3a2a22';
-  ctx.lineWidth = 1.5;
-  for (let i = 0; i < 4; i += 1) {
-    ctx.beginPath();
-    ctx.moveTo(-8 + i * 5.3, -49);
-    ctx.lineTo(-8 + i * 5.3, -33);
-    ctx.stroke();
-  }
-  // shoulders and arms
-  ctx.fillStyle = twoTone(ctx, '#9aa3ab', -32, 32);
-  ctx.beginPath();
-  ctx.arc(-22, -58, 9, 0, Math.PI * 2);
-  ctx.arc(22, -58, 9, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = IRON_DARK;
-  rr(ctx, -33, -56, 10, 30, 4);
-  ctx.fill();
-  rr(ctx, 23, -56, 10, 30, 4);
-  ctx.fill();
-  ctx.fillStyle = '#6b737b';
-  rr(ctx, -35, -30, 14, 12, 4);
-  ctx.fill();
-  rr(ctx, 21, -30, 14, 12, 4);
-  ctx.fill();
-  // head
-  ctx.fillStyle = twoTone(ctx, '#9aa3ab', -9, 9);
-  rr(ctx, -9, -75, 18, 14, 4);
-  ctx.fill();
-  ctx.fillStyle = '#20160f';
-  ctx.fillRect(-6, -70, 12, 3);
-  eye(ctx, -2, -68.5, 1.6);
-  eye(ctx, 3, -68.5, 1.6);
-  rivets(ctx, [[-17, -58], [17, -58], [-16, -26], [16, -26], [-16, -44], [16, -44]]);
-  rim(ctx, () => {
-    ctx.beginPath();
-    ctx.moveTo(-21, -56);
-    ctx.lineTo(-21, -26);
-  });
-  ctx.restore();
-}
-
-function drawCrawler(ctx, s) {
-  ctx.save();
-  ctx.scale(s, s);
-  ctx.strokeStyle = IRON_DARK;
-  ctx.lineWidth = 2.5;
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 6; i += 1) {
-    const side = i < 3 ? -1 : 1;
-    const k = i % 3;
-    ctx.beginPath();
-    ctx.moveTo(side * 8, -16);
-    ctx.lineTo(side * (20 + k * 3), -26 + k * 2);
-    ctx.lineTo(side * (24 + k * 4), -1 - k);
-    ctx.stroke();
-  }
-  ctx.fillStyle = twoTone(ctx, IRON, -18, 18);
-  ctx.beginPath();
-  ctx.ellipse(0, -20, 17, 12, 0, Math.PI, 0);
-  ctx.lineTo(17, -14);
-  ctx.quadraticCurveTo(0, -8, -17, -14);
-  ctx.closePath();
-  ctx.fill();
-  // slag sack
-  const sg = ctx.createRadialGradient(4, -14, 1, 4, -14, 9);
-  sg.addColorStop(0, '#ffcf6a');
-  sg.addColorStop(0.6, '#e2551f');
-  sg.addColorStop(1, '#6b200c');
-  ctx.fillStyle = sg;
-  ctx.beginPath();
-  ctx.ellipse(6, -12, 9, 5, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // copper bands
-  ctx.strokeStyle = RIVET;
-  ctx.lineWidth = 2;
-  for (const r of [8, 13]) {
-    ctx.beginPath();
-    ctx.ellipse(0, -20, r, r * 0.75, 0, Math.PI * 1.05, Math.PI * 1.95);
-    ctx.stroke();
-  }
-  eye(ctx, -9, -20, 1.4);
-  eye(ctx, -5, -23, 1.4);
-  eye(ctx, -12, -24, 1.1);
-  rim(ctx, () => {
-    ctx.beginPath();
-    ctx.ellipse(0, -20, 17, 12, 0, Math.PI * 1.05, Math.PI * 1.45);
-  });
-  ctx.restore();
-}
-
-function drawKnight(ctx, s) {
-  ctx.save();
-  ctx.scale(s, s);
-  // cape
-  ctx.fillStyle = '#7a2a22';
-  ctx.beginPath();
-  ctx.moveTo(-11, -50);
-  ctx.lineTo(13, -50);
-  ctx.lineTo(16, -10);
-  ctx.lineTo(-6, -12);
-  ctx.closePath();
-  ctx.fill();
-  // pike behind
-  ctx.strokeStyle = '#5a3d24';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(14, -6);
-  ctx.lineTo(-10, -86);
-  ctx.stroke();
-  ctx.fillStyle = '#c7cfd6';
-  ctx.beginPath();
-  ctx.moveTo(-10, -86);
-  ctx.lineTo(-14, -98);
-  ctx.lineTo(-6, -88);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = RIVET;
-  ctx.fillRect(-9, -84, 4, 3);
-  // legs
-  ctx.fillStyle = IRON_DARK;
-  rr(ctx, -9, -26, 8, 24, 2);
-  ctx.fill();
-  rr(ctx, 1, -26, 8, 24, 2);
-  ctx.fill();
   ctx.fillStyle = '#3a4047';
-  rr(ctx, -10, -6, 10, 6, 2);
-  ctx.fill();
-  rr(ctx, 1, -6, 10, 6, 2);
-  ctx.fill();
-  // breastplate
-  ctx.fillStyle = twoTone(ctx, '#959ea7', -13, 13);
-  ctx.beginPath();
-  ctx.moveTo(-13, -52);
-  ctx.lineTo(13, -52);
-  ctx.lineTo(10, -26);
-  ctx.lineTo(-10, -26);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = RIVET;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(0, -52);
-  ctx.lineTo(0, -27);
-  ctx.stroke();
-  // pauldrons and arm
-  ctx.fillStyle = '#a7b0b8';
-  ctx.beginPath();
-  ctx.ellipse(-13, -50, 6, 4, -0.3, 0, Math.PI * 2);
-  ctx.ellipse(13, -50, 6, 4, 0.3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = IRON_DARK;
-  ctx.lineWidth = 5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-13, -48);
-  ctx.lineTo(-4, -40);
-  ctx.stroke();
-  // helm with a T visor and plume
-  ctx.fillStyle = twoTone(ctx, '#9aa3ab', -9, 9);
-  rr(ctx, -8, -70, 16, 17, 5);
-  ctx.fill();
-  ctx.fillStyle = '#1a1310';
-  ctx.fillRect(-6, -64, 12, 2.5);
-  ctx.fillRect(-1.2, -64, 2.4, 8);
-  eye(ctx, -3, -63, 1.2);
-  ctx.fillStyle = '#e25a2c';
-  ctx.beginPath();
-  ctx.moveTo(-2, -70);
-  ctx.quadraticCurveTo(8, -84, 18, -74);
-  ctx.quadraticCurveTo(8, -76, 2, -68);
-  ctx.closePath();
-  ctx.fill();
-  rivets(ctx, [[-9, -48], [9, -48], [-8, -30], [8, -30]]);
-  rim(ctx, () => {
+  for (const wx of [-14, 12]) {
     ctx.beginPath();
-    ctx.moveTo(-13, -52);
-    ctx.lineTo(-10, -26);
-  });
+    ctx.arc(wx, -6, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#8d969f';
+    ctx.beginPath();
+    ctx.arc(wx, -6, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3a4047';
+  }
+  ctx.fillStyle = twoTone(ctx, '#9a6a3c', -22, 22);
+  rr(ctx, -22, -28, 44, 20, 3);
+  ctx.fill();
+  ctx.strokeStyle = '#5a3a22';
+  ctx.lineWidth = 1.5;
+  for (const bx of [-8, 8]) {
+    ctx.beginPath();
+    ctx.moveTo(bx, -28);
+    ctx.lineTo(bx, -8);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#b07a3e';
+  for (const [x, y, r] of [[-12, -30, 7], [0, -34, 9], [12, -30, 7]]) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, Math.PI, 0);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#e0b45a';
+  ctx.fillRect(-3, -38, 4, 3);
+  ctx.fillRect(9, -34, 3, 3);
   ctx.restore();
 }
-
-const FOE_DRAW = { hound: drawHound, golem: drawGolem, crawler: drawCrawler, knight: drawKnight };
 
 /** Height in pixels of a unit's figure at scale 1 (for bars and bubbles above it). */
 export function figureHeight(unit) {
+  if (unit.cart) return 40;
   if (unit.side === 'crew') return 76;
-  const body = ENEMIES[unit.kind]?.body;
-  return { hound: 40, golem: 80, crawler: 34, knight: 84 }[body] ?? 70;
+  return foeFigureHeight(unit);
 }
 
 /**
@@ -578,17 +512,28 @@ export function drawUnit(ctx, unit, sx, sy, opts) {
     ctx.setLineDash([]);
   }
   if (opts.face < 0) ctx.scale(-1, 1);
-  if (unit.side === 'crew') drawCrew(ctx, unit, s, opts.carrying);
-  else (FOE_DRAW[ENEMIES[unit.kind]?.body] ?? drawKnight)(ctx, s * (unit.boss ? 1.3 : 1));
+  if (unit.cart) drawCart(ctx, s);
+  else if (unit.side === 'crew') drawCrew(ctx, unit, s, opts.carrying);
+  else drawFoe(ctx, unit, s);
   ctx.restore();
 }
 
-/** HP bar with its number, status pips and an iron mark, above a figure whose head is at (sx, topY). */
+/** Where a unit's HP bar block sits (status icons left, bar, number right), for drawing and label layout. */
+export function hpBarRect(unit, sx, topY, opts = {}) {
+  const icons = listStatuses(unit).slice(0, 3).length + (opts.iron ? 1 : 0) + (opts.done ? 1 : 0);
+  const left = sx - 22 - icons * 12 - (icons ? 2 : 0);
+  return { x: left - 2, y: topY - 16, w: sx + 22 + 22 - left + 2, h: 13 };
+}
+
+/**
+ * The single HP bar of a unit, at a fixed offset above its head at (sx, topY): status icons and the
+ * iron mark sit to its left, the number to its right. Returns its rect.
+ */
 export function drawHpBar(ctx, unit, sx, topY, opts = {}) {
   const w = 44;
   const h = 7;
   const x = sx - w / 2;
-  const y = topY - 14;
+  const y = topY - 12;
   const crew = unit.side === 'crew';
   ctx.fillStyle = 'rgba(20,14,12,0.85)';
   rr(ctx, x - 2, y - 2, w + 4, h + 4, 3);
@@ -612,40 +557,45 @@ export function drawHpBar(ctx, unit, sx, topY, opts = {}) {
   ctx.strokeText(label, x + w + 5, y + h / 2 + 0.5);
   ctx.fillStyle = crew ? '#c9fff3' : '#ffd8cc';
   ctx.fillText(label, x + w + 5, y + h / 2 + 0.5);
-  // iron mark
-  if (opts.iron) {
-    ctx.fillStyle = COLORS.magnet;
-    ctx.beginPath();
-    ctx.arc(x - 9, y + h / 2, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#10304a';
-    ctx.font = `bold 8px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.fillText('Fe', x - 9, y + h / 2 + 0.5);
-  }
-  // statuses
-  const st = listStatuses(unit);
-  st.forEach((s, i) => {
-    const px = x + i * 22;
-    const py = y - 13;
-    ctx.fillStyle = 'rgba(20,14,12,0.85)';
-    rr(ctx, px, py, 20, 10, 2);
-    ctx.fill();
-    ctx.fillStyle = s.color;
-    ctx.font = `bold 8px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.fillText(s.short, px + 10, py + 5.5);
-  });
+  // Icons to the left of the bar, right to left: acted check, iron mark, statuses.
+  let ix = x - 9;
+  const cy = y + h / 2;
   if (opts.done) {
-    ctx.fillStyle = 'rgba(20,14,12,0.85)';
-    rr(ctx, x - 20, y - 2, 14, 11, 3);
+    ctx.fillStyle = 'rgba(20,14,12,0.9)';
+    rr(ctx, ix - 6, cy - 6, 12, 12, 3);
     ctx.fill();
     ctx.strokeStyle = COLORS.creamDim;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(x - 17, y + 4);
-    ctx.lineTo(x - 14, y + 7);
-    ctx.lineTo(x - 9, y);
+    ctx.moveTo(ix - 3, cy);
+    ctx.lineTo(ix - 0.5, cy + 3);
+    ctx.lineTo(ix + 3.5, cy - 3);
     ctx.stroke();
+    ix -= 12;
   }
+  if (opts.iron) {
+    ctx.fillStyle = COLORS.magnet;
+    ctx.beginPath();
+    ctx.arc(ix, cy, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#10304a';
+    ctx.font = `bold 8px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('Fe', ix, cy + 0.5);
+    ix -= 12;
+  }
+  for (const s of listStatuses(unit).slice(0, 3)) {
+    ctx.fillStyle = 'rgba(20,14,12,0.9)';
+    rr(ctx, ix - 6, cy - 6, 12, 12, 3);
+    ctx.fill();
+    ctx.fillStyle = s.color;
+    rr(ctx, ix - 4.5, cy - 4.5, 9, 9, 2);
+    ctx.fill();
+    ctx.fillStyle = '#17100c';
+    ctx.font = `bold 8px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(s.glyph, ix, cy + 0.5);
+    ix -= 12;
+  }
+  return hpBarRect(unit, sx, topY, opts);
 }

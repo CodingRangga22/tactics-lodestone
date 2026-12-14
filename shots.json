@@ -1,6 +1,6 @@
 [
   { "name": "1-cover.jpg", "query": "?shot=cover&seed=7" },
-  { "name": "2-docks.jpg", "query": "?shot=docks&seed=3" },
+  { "name": "2-foundry.jpg", "query": "?shot=miss&seed=3" },
   { "name": "3-chain.jpg", "query": "?shot=chain&seed=5" },
-  { "name": "4-title.jpg", "query": "?shot=title&seed=1" }
+  { "name": "4-route.jpg", "query": "?shot=route&seed=1" }
 ]

@@ -6,7 +6,7 @@ import { pullVector } from './magnet-field.js';
 import { key, pathTo, reachableTiles, walkDistanceMap } from './pathfinding.js';
 import { travel } from './slide-resolver.js';
 import { cloneState } from './battle-state.js';
-import { hasStatus } from './statuses.js';
+import { addStatus, hasStatus } from './statuses.js';
 import { damageUnit, liveUnits, unitById, unitLabel } from './units.js';
 
 /** Would the field, as it stands, drag a foe standing on (x, y) to its end? (the cautious brain's check) */
@@ -27,7 +27,7 @@ function deadlyTile(state, foe, x, y) {
  */
 export function decideFoe(state, foe) {
   const def = ENEMIES[foe.kind];
-  const plan = { foe: foe.id, name: unitLabel(foe), attack: def.attack.name, moveTo: { x: foe.x, y: foe.y }, path: [], target: null, dmg: 0, kills: false };
+  const plan = { foe: foe.id, name: unitLabel(foe), attack: def.attack.name, effect: def.attack.effect ?? null, moveTo: { x: foe.x, y: foe.y }, path: [], target: null, dmg: 0, kills: false };
   if (hasStatus(foe, 'stunned')) return { ...plan, skip: 'stunned' };
   const reach = reachableTiles(state, foe);
   const crew = liveUnits(state, 'crew');
@@ -95,8 +95,30 @@ export function applyFoePlan(state, plan) {
     const res = damageUnit(state, target, hit.dmg, 'blow');
     out.events.push({ type: 'hit', x: target.x, y: target.y, unit: target.id, dmg: res.dealt, ko: res.ko, by: foe.id });
     out.lines.push(`${unitLabel(foe)} ${ENEMIES[foe.kind].attack.name} -> ${unitLabel(target)} -${res.dealt}${res.ko ? ' (KO)' : ''}`);
+    const effect = ENEMIES[foe.kind].attack.effect;
+    if (effect && !target.ko) applyEffect(state, foe, target, effect, out);
   }
   return out;
+}
+
+// Riders last into the crew's next turn (statuses tick down at the end of every round).
+const EFFECT_ROUNDS = { burning: 2, marked: 2, slowed: 2, stunned: 2 };
+
+/** A foe attack's rider: a status on the victim, or a chain drag one tile toward the attacker. */
+function applyEffect(state, foe, target, effect, out) {
+  if (effect === 'drag') {
+    if (manhattan(foe.x, foe.y, target.x, target.y) <= 1) return;
+    const dx = foe.x - target.x;
+    const dy = foe.y - target.y;
+    const dir = Math.abs(dx) >= Math.abs(dy) ? { dx: Math.sign(dx), dy: 0 } : { dx: 0, dy: Math.sign(dy) };
+    const ev = travel(state, target, dir, 1, 'drag');
+    out.events.push({ type: 'slide', event: ev });
+    out.lines.push(ev.text);
+    return;
+  }
+  addStatus(target, effect, EFFECT_ROUNDS[effect] ?? 1);
+  out.events.push({ type: 'status', x: target.x, y: target.y, unit: target.id, status: effect });
+  out.lines.push(`${unitLabel(target)} is ${effect.toUpperCase()}`);
 }
 
 /** The foes in the order they act: bosses last, then by id. */

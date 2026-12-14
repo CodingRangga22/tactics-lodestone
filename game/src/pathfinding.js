@@ -17,8 +17,11 @@ export function canStep(state, unit, ax, ay, bx, by) {
   if (!inBounds(state, bx, by)) return false;
   const a = tileAt(state, ax, ay);
   const b = tileAt(state, bx, by);
-  if (!TERRAIN[b.t].walk) return false;
   if (magnetAt(state, bx, by)) return false;
+  const ter = TERRAIN[b.t];
+  // Hovering drones cross pits and water; nothing walks into a wall.
+  if (unit.flying) return ter.slide !== 'block' && b.h - a.h <= unit.jump + 1;
+  if (!ter.walk) return false;
   const dh = b.h - a.h;
   return dh <= unit.jump && -dh <= MAX_DROP;
 }
@@ -41,8 +44,9 @@ export function reachableTiles(state, unit, points = movePoints(unit)) {
       const ny = cur.y + d.dy;
       if (!canStep(state, unit, cur.x, cur.y, nx, ny)) continue;
       const occupant = unitAt(state, nx, ny);
-      if (occupant && occupant.side !== unit.side) continue;
-      const cost = cur.cost + TERRAIN[tileAt(state, nx, ny).t].cost;
+      // Friends can be walked through; the ore cart rolls through the crew too (they step aside).
+      if (occupant && occupant.side !== unit.side && !(unit.cart && occupant.side === 'crew')) continue;
+      const cost = cur.cost + (unit.flying ? 1 : TERRAIN[tileAt(state, nx, ny).t].cost);
       if (cost > points) continue;
       const k = key(nx, ny);
       const old = seen.get(k);

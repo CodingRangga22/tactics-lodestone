@@ -102,6 +102,19 @@ async function settle() {
 
 // ------------------------------------------------------------------ the two players
 
+async function expectScreen(name) {
+  for (let i = 0; i < 20; i += 1) {
+    const p = await probe();
+    if (p.screen === name) {
+      // Let one frame draw the screen so its buttons are registered.
+      await sleep(150);
+      return probe();
+    }
+    await sleep(50);
+  }
+  throw new Error(`expected the ${name} screen`);
+}
+
 const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 function bestStep(p) {
   let best = null;
@@ -117,8 +130,34 @@ function foeFirst(p) {
 
 const keyboard = {
   async start(index) {
-    // Title menu: NEW CAMPAIGN, then one entry per battle.
-    for (let i = 0; i < index + 1; i += 1) await press('ArrowDown');
+    // Title menu: NEW CAMPAIGN, SKIRMISH, HOW TO PLAY, CODEX, DIFFICULTY.
+    if (index === 0) {
+      // Visit How to Play and the Codex first, then a real campaign: crew select, route, FIGHT.
+      await press('ArrowDown');
+      await press('ArrowDown');
+      await press('Enter');
+      await expectScreen('howto');
+      await press('Escape');
+      await press('ArrowDown');
+      await press('Enter');
+      await expectScreen('codex');
+      await press('ArrowRight');
+      await press('ArrowDown');
+      await press('Escape');
+      await press('ArrowUp');
+      await press('ArrowUp');
+      await press('ArrowUp');
+      await press('Enter');
+      await expectScreen('crew');
+      await press('Enter');
+      await expectScreen('route');
+      await press('Enter');
+      return;
+    }
+    await press('ArrowDown');
+    await press('Enter');
+    await expectScreen('route');
+    for (let i = 0; i < index; i += 1) await press('ArrowRight');
     await press('Enter');
   },
   async select(p, unit) {
@@ -168,10 +207,27 @@ const keyboard = {
 
 const mouse = {
   async start(index) {
-    const p = await probe();
-    const r = p.regions.find((g) => g.action.type === 'menu' && g.action.index === index + 1);
-    const c = center(r);
-    await click(c.x, c.y);
+    const go = async (type, pred = () => true) => {
+      const p = await probe();
+      const r = p.regions.find((g) => g.action.type === type && pred(g.action));
+      if (!r) throw new Error(`no ${type} button on ${p.screen}`);
+      const c = center(r);
+      await click(c.x, c.y);
+    };
+    if (index === 0) {
+      // A real campaign by mouse: swap the Mender for the Stoker on crew select, then FIGHT.
+      await go('menu', (a) => a.index === 0);
+      await expectScreen('crew');
+      await go('pick', (a) => a.index === 6);
+      await go('pick', (a) => a.index === 9);
+      await go('begin');
+      await expectScreen('route');
+    } else {
+      await go('menu', (a) => a.index === 1);
+      await expectScreen('route');
+      await go('node', (a) => a.index === index);
+    }
+    await go('fight');
   },
   async select(p, unit) {
     if (p.ui.selected === unit.id) return p;
@@ -194,7 +250,7 @@ const mouse = {
     c = t.box ? center(t.box) : { x: t.sx, y: t.sy };
     await click(c.x, c.y);
     p = await probe();
-    if (!p.ui.target) throw new Error('mouse: first click on a target did not forecast it');
+    if (!p.ui.target) throw new Error(`mouse: first click on a target did not forecast it (${p.ui.ability} at ${t.x},${t.y}, unit ${t.unitId})`);
     if (p.busy) throw new Error('mouse: first click on a target committed without confirmation');
     await click(c.x, c.y);
     return true;
@@ -280,7 +336,8 @@ async function playBattle(player, index, label) {
 }
 
 const players = mode === 'both' ? ['keyboard', 'mouse'] : [mode];
-const battles = which === 'all' ? [0, 1] : [Number(which)];
+// One battle of every objective, the forge boss and the final boss.
+const battles = which === 'all' ? [0, 7, 8, 13, 17, 23] : [Number(which)];
 try {
   for (const name of players) for (const b of battles) await playBattle(name === 'keyboard' ? keyboard : mouse, b, `${name.padEnd(8)} battle ${b + 1}`);
   console.log('PLAYTEST OK');

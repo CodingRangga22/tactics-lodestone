@@ -24,7 +24,17 @@ export function drawScene(ctx, width, height, theme = 'quarry') {
 const THEMES = {
   quarry: { skyTop: '#33506e', skyMid: '#d98f5a', skyLow: '#ffd38c', sea: '#2e8a8c', seaDeep: '#174a57', ridge: '#8c6f7e', ridge2: '#b0846f' },
   docks: { skyTop: '#2c4466', skyMid: '#c9805f', skyLow: '#ffc583', sea: '#2a7f8a', seaDeep: '#133f50', ridge: '#7d6a86', ridge2: '#a98073' },
+  foundry: { skyTop: '#2a1f33', skyMid: '#a8453a', skyLow: '#ff9a4a', sea: '#5a2a26', seaDeep: '#24141a', ridge: '#4a3440', ridge2: '#7a4a44', decor: 'stacks', glow: true },
+  ridge: { skyTop: '#3d6a9a', skyMid: '#9fb8c8', skyLow: '#ffe2b0', sea: '#7f9fb0', seaDeep: '#3f5a70', ridge: '#5d6f8a', ridge2: '#8a9ab0', decor: 'peaks', mist: true },
 };
+
+/** The backdrop for a region: quarry, docks, foundry or ridge. */
+export function themeForRegion(region) {
+  if (/dock/i.test(region)) return 'docks';
+  if (/foundry|cinder/i.test(region)) return 'foundry';
+  if (/ridge|highwire/i.test(region)) return 'ridge';
+  return 'quarry';
+}
 
 function paintScene(g, w, h, themeName) {
   const th = THEMES[themeName] ?? THEMES.quarry;
@@ -64,10 +74,16 @@ function paintScene(g, w, h, themeName) {
   ridge(g, w, horizon, 70, th.ridge2, 0.55, 3);
   ridge(g, w, horizon, 40, th.ridge, 0.8, 7);
 
-  // Dock cranes on the right horizon.
+  // Horizon silhouettes: dock cranes, foundry stacks or snow peaks.
   g.strokeStyle = 'rgba(70,52,66,0.75)';
   g.fillStyle = 'rgba(70,52,66,0.75)';
-  for (const [x, s] of [[w * 0.8, 1], [w * 0.9, 0.8], [w * 0.66, 0.6]]) crane(g, x, horizon - 2, s);
+  if (th.decor === 'stacks') {
+    for (const [x, s] of [[w * 0.62, 1], [w * 0.7, 0.8], [w * 0.86, 1.2], [w * 0.93, 0.7]]) stack(g, x, horizon - 2, s);
+  } else if (th.decor === 'peaks') {
+    peaks(g, w, horizon);
+  } else {
+    for (const [x, s] of [[w * 0.8, 1], [w * 0.9, 0.8], [w * 0.66, 0.6]]) crane(g, x, horizon - 2, s);
+  }
 
   // The sea.
   const sea = g.createLinearGradient(0, horizon, 0, h);
@@ -99,6 +115,26 @@ function paintScene(g, w, h, themeName) {
     for (let x = 0; x <= w; x += 20) g.lineTo(x, y + Math.sin(x * 0.02 + i) * 2);
     g.stroke();
   }
+  if (th.glow) {
+    // A slag lake: hot cracks glowing across the low ground.
+    g.strokeStyle = 'rgba(255,120,50,0.35)';
+    g.lineWidth = 2;
+    for (let i = 0; i < 30; i += 1) {
+      const y = horizon + 20 + tileHash(i, 11) * (h - horizon - 20);
+      const x = tileHash(i, 13) * w;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + 30 + tileHash(i, 17) * 50, y + (tileHash(i, 19) - 0.5) * 12);
+      g.stroke();
+    }
+  }
+  if (th.mist) {
+    const mist = g.createLinearGradient(0, horizon, 0, h);
+    mist.addColorStop(0, 'rgba(235,240,250,0.55)');
+    mist.addColorStop(1, 'rgba(235,240,250,0.05)');
+    g.fillStyle = mist;
+    g.fillRect(0, horizon, w, h - horizon);
+  }
 }
 
 function ridge(g, w, horizon, height, color, opacity, salt) {
@@ -117,6 +153,44 @@ function ridge(g, w, horizon, height, color, opacity, salt) {
   g.closePath();
   g.fill();
   g.globalAlpha = 1;
+}
+
+function stack(g, x, base, s) {
+  g.fillStyle = 'rgba(40,24,30,0.85)';
+  g.fillRect(x - 7 * s, base - 110 * s, 14 * s, 110 * s);
+  g.fillRect(x - 10 * s, base - 114 * s, 20 * s, 6 * s);
+  // smoke drifting east, lit from below
+  for (let i = 0; i < 6; i += 1) {
+    g.fillStyle = `rgba(${120 + i * 10},${80 + i * 8},${80 + i * 6},${0.35 - i * 0.05})`;
+    g.beginPath();
+    g.arc(x + i * 16 * s, base - (122 + i * 10) * s, (9 + i * 4) * s, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.fillStyle = 'rgba(255,150,70,0.8)';
+  g.fillRect(x - 4 * s, base - 60 * s, 8 * s, 5 * s);
+}
+
+function peaks(g, w, horizon) {
+  const tops = [[0.52, 150], [0.62, 110], [0.74, 175], [0.86, 125], [0.96, 160]];
+  for (const [fx, ht] of tops) {
+    const x = w * fx;
+    g.fillStyle = 'rgba(80,96,124,0.85)';
+    g.beginPath();
+    g.moveTo(x - ht * 0.9, horizon);
+    g.lineTo(x, horizon - ht);
+    g.lineTo(x + ht * 0.9, horizon);
+    g.closePath();
+    g.fill();
+    g.fillStyle = 'rgba(245,248,255,0.9)';
+    g.beginPath();
+    g.moveTo(x - ht * 0.22, horizon - ht * 0.76);
+    g.lineTo(x, horizon - ht);
+    g.lineTo(x + ht * 0.22, horizon - ht * 0.76);
+    g.lineTo(x + ht * 0.08, horizon - ht * 0.8);
+    g.lineTo(x - ht * 0.05, horizon - ht * 0.72);
+    g.closePath();
+    g.fill();
+  }
 }
 
 function crane(g, x, base, s) {
@@ -321,23 +395,41 @@ function drawTop(ctx, proj, state, x, y, z, kind, time) {
     ctx.stroke();
   }
   if (kind === 'forge') {
-    const glow = ctx.createRadialGradient(c.sx, c.sy, 2, c.sx, c.sy, tw * 0.5);
-    const pulse = 0.75 + Math.sin(time * 3 + x) * 0.12;
-    glow.addColorStop(0, `rgba(255,190,90,${pulse})`);
-    glow.addColorStop(0.5, 'rgba(255,110,40,0.55)');
-    glow.addColorStop(1, 'rgba(120,30,10,0.1)');
+    // Molten slag: a bright glow under drifting dark crust plates.
+    const glow = ctx.createRadialGradient(c.sx, c.sy, 2, c.sx, c.sy, tw * 0.55);
+    const pulse = 0.85 + Math.sin(time * 3 + x) * 0.1;
+    glow.addColorStop(0, `rgba(255,236,150,${pulse})`);
+    glow.addColorStop(0.45, 'rgba(255,140,40,0.95)');
+    glow.addColorStop(1, 'rgba(200,60,20,0.95)');
     ctx.fillStyle = glow;
     poly(ctx, pts);
     ctx.fill();
-    ctx.strokeStyle = '#2a1712';
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 4; i += 1) {
+    ctx.fillStyle = 'rgba(58,30,22,0.88)';
+    for (let i = 0; i < 3; i += 1) {
       const u = tileHash(x, y, i + 60) - 0.5;
       const v = tileHash(x, y, i + 70) - 0.5;
+      const px = c.sx + (u - v) * tw * 0.34;
+      const py = c.sy + (u + v) * th * 0.34;
+      const r = tw * (0.08 + tileHash(x, y, i + 80) * 0.06);
       ctx.beginPath();
-      ctx.ellipse(c.sx + (u - v) * tw * 0.3, c.sy + (u + v) * th * 0.3, tw * 0.1, th * 0.08, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      for (let k = 0; k < 6; k += 1) {
+        const a = (k / 6) * Math.PI * 2;
+        const rr2 = r * (0.7 + tileHash(x + k, y, i + 90) * 0.5);
+        const qx = px + Math.cos(a) * rr2;
+        const qy = py + Math.sin(a) * rr2 * 0.5;
+        if (k === 0) ctx.moveTo(qx, qy);
+        else ctx.lineTo(qx, qy);
+      }
+      ctx.closePath();
+      ctx.fill();
     }
+    ctx.strokeStyle = 'rgba(255,250,200,0.7)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(c.sx - tw * 0.2, c.sy);
+    ctx.lineTo(c.sx - tw * 0.05, c.sy + th * 0.08);
+    ctx.lineTo(c.sx + tw * 0.15, c.sy - th * 0.05);
+    ctx.stroke();
   }
   // Ambient occlusion along back edges under a taller neighbour.
   const occlude = (nx, ny, a, b) => {
@@ -468,6 +560,16 @@ export function drawMagnet(ctx, proj, m, z, time) {
   const c = proj.center(m.x, m.y, z);
   const tw = proj.tw;
   const color = !m.active ? '#7d8790' : m.polarity < 0 ? COLORS.repel : COLORS.magnet;
+  if (m.kind === 'pylon' && m.wreck) {
+    // A raider pylon: black iron mast, red pennant, crossed with a target ring.
+    ctx.strokeStyle = 'rgba(255,90,60,0.9)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.ellipse(c.sx, c.sy, tw * 0.42, tw * 0.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   if (m.kind === 'pylon') {
     const height = tw * 1.25;
     ctx.fillStyle = 'rgba(40,20,10,0.35)';
@@ -481,11 +583,20 @@ export function drawMagnet(ctx, proj, m, z, time) {
     ctx.beginPath();
     ctx.ellipse(c.sx, c.sy - tw * 0.14, tw * 0.18, tw * 0.07, 0, 0, Math.PI * 2);
     ctx.fill();
-    // copper mast
+    // copper mast (a raider pylon is black iron with a red pennant)
     const mast = ctx.createLinearGradient(c.sx - tw * 0.07, 0, c.sx + tw * 0.07, 0);
-    mast.addColorStop(0, '#f2a865');
-    mast.addColorStop(0.5, '#c46d2c');
-    mast.addColorStop(1, '#7a3d18');
+    mast.addColorStop(0, m.wreck ? '#7d868f' : '#f2a865');
+    mast.addColorStop(0.5, m.wreck ? '#4c535b' : '#c46d2c');
+    mast.addColorStop(1, m.wreck ? '#2a2f35' : '#7a3d18');
+    if (m.wreck) {
+      ctx.fillStyle = '#d23d2c';
+      ctx.beginPath();
+      ctx.moveTo(c.sx + tw * 0.06, c.sy - height + tw * 0.02);
+      ctx.lineTo(c.sx + tw * 0.36, c.sy - height + tw * 0.1);
+      ctx.lineTo(c.sx + tw * 0.06, c.sy - height + tw * 0.2);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.fillStyle = mast;
     ctx.fillRect(c.sx - tw * 0.065, c.sy - height, tw * 0.13, height - tw * 0.14);
     // coils

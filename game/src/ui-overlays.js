@@ -27,6 +27,7 @@ export const TINTS = {
   chosen: { fill: alpha('#ffd166', 0.38), edge: '#ffd166' },
   cursor: { fill: 'rgba(255,255,255,0.10)', edge: '#ffffff' },
   danger: { fill: alpha('#ff4d3a', 0.16), edge: alpha('#ff4d3a', 0.6) },
+  goal: { fill: alpha('#ffd166', 0.2), edge: alpha('#ffd166', 0.85) },
 };
 
 /** A light tint and a 2 px edge on one top face (never a dark wash). */
@@ -45,9 +46,9 @@ export function tintTile(ctx, pts, tint) {
 
 /**
  * Predicted slide arrows: one bright arrow per slide, red-orange when it ends a unit. `heightAt`
- * gives a tile's height; `labelOf(event)` gives the short end label ("PIT", "CRASH").
+ * gives a tile's height. The words for each ending are end chips, placed by render-battle.
  */
-export function drawSlideArrows(ctx, proj, events, heightAt, labelOf, time) {
+export function drawSlideArrows(ctx, proj, events, heightAt, time) {
   for (const ev of events) {
     if (!ev.path.length && ev.end !== 'crash' && ev.end !== 'wall' && ev.end !== 'ledge') continue;
     const lethal = ['pit', 'sink', 'forge', 'ko'].includes(ev.end);
@@ -90,71 +91,96 @@ export function drawSlideArrows(ctx, proj, events, heightAt, labelOf, time) {
     ctx.closePath();
     ctx.stroke();
     ctx.fill();
-    const label = labelOf(ev);
-    if (label) {
-      ctx.font = `bold 12px ${FONT_NARROW}`;
-      const w = ctx.measureText(label).width + 10;
-      const lx = b.x + Math.cos(ang) * 18 - w / 2;
-      const ly = b.y + Math.sin(ang) * 18 + 6;
-      ctx.fillStyle = lethal ? '#ff4d2e' : 'rgba(20,30,40,0.9)';
-      rr(ctx, lx, ly, w, 16, 4);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, lx + w / 2, ly + 8.5);
-    }
   }
 }
 
-/** The forecast bubble over a target: big "-4 · 85%" and the consequence line beneath. */
-export function drawForecastBubble(ctx, x, y, main, then) {
+/** Size of a slide-end chip ("[icon] RIVET HOUND KO · PIT"). */
+export function endChipSize(ctx, label) {
+  ctx.font = `bold 12px ${FONT_NARROW}`;
+  return { w: Math.ceil(ctx.measureText(label).width) + 30, h: 20 };
+}
+
+/**
+ * The chip that says how a slide ends, drawn at its own unit's last tile: a small figure of that
+ * unit, then the words. `drawIcon(x, y)` paints the figure with its feet at (x, y).
+ */
+export function drawEndChip(ctx, rect, label, lethal, drawIcon) {
+  ctx.fillStyle = lethal ? '#d8361f' : 'rgba(20,30,40,0.92)';
+  rr(ctx, rect.x, rect.y, rect.w, rect.h, 5);
+  ctx.fill();
+  ctx.strokeStyle = lethal ? '#ffd0c0' : 'rgba(160,220,255,0.7)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.beginPath();
+  ctx.arc(rect.x + 11, rect.y + rect.h / 2, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.clip();
+  drawIcon(rect.x + 11, rect.y + rect.h / 2 + 7);
+  ctx.restore();
+  ctx.font = `bold 12px ${FONT_NARROW}`;
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, rect.x + 23, rect.y + rect.h / 2 + 0.5);
+}
+
+/** Size of the forecast bubble for its two lines. */
+export function bubbleSize(ctx, main, then) {
   ctx.font = `bold 22px ${FONT}`;
   const w1 = ctx.measureText(main).width;
   ctx.font = `bold 13px ${FONT_NARROW}`;
   const w2 = then ? ctx.measureText(then).width : 0;
-  const w = Math.max(w1, w2) + 22;
-  const h = then ? 50 : 32;
-  const bx = Math.round(x - w / 2);
-  const by = Math.round(y - h - 10);
+  return { w: Math.ceil(Math.max(w1, w2) + 22), h: then ? 50 : 32 };
+}
+
+/** The forecast bubble in `box`, its tail pointing at the target's head at `tip`: "-4 · 85%" and the consequence. */
+export function drawForecastBubble(ctx, box, tip, main, then) {
+  const { x: bx, y: by, w, h } = box;
+  const tx = Math.max(bx + 14, Math.min(bx + w - 14, tip.x));
   ctx.fillStyle = 'rgba(255,248,232,0.97)';
   ctx.strokeStyle = '#3a2618';
   ctx.lineWidth = 2;
   rr(ctx, bx, by, w, h, 8);
   ctx.fill();
   ctx.stroke();
+  // tail
   ctx.beginPath();
-  ctx.moveTo(x - 8, by + h);
-  ctx.lineTo(x, by + h + 9);
-  ctx.lineTo(x + 8, by + h);
+  ctx.moveTo(tx - 7, by + h - 1);
+  ctx.lineTo(tip.x, Math.max(by + h + 6, tip.y));
+  ctx.lineTo(tx + 7, by + h - 1);
   ctx.closePath();
-  ctx.fillStyle = 'rgba(255,248,232,0.97)';
   ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(x - 8, by + h);
-  ctx.lineTo(x, by + h + 9);
-  ctx.lineTo(x + 8, by + h);
+  ctx.moveTo(tx - 7, by + h);
+  ctx.lineTo(tip.x, Math.max(by + h + 6, tip.y));
+  ctx.lineTo(tx + 7, by + h);
   ctx.stroke();
+  const cx = bx + w / 2;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `bold 22px ${FONT}`;
   ctx.fillStyle = '#b8321c';
-  ctx.fillText(main, x, by + 17);
+  ctx.fillText(main, cx, by + 17);
   if (then) {
     ctx.font = `bold 13px ${FONT_NARROW}`;
     ctx.fillStyle = /PIT|WATER|FORGE|KO/.test(then) ? '#c2261a' : '#1f5f8a';
-    ctx.fillText(then, x, by + 38);
+    ctx.fillText(then, cx, by + 38);
   }
-  return { x: bx, y: by, w, h };
 }
 
-/** A red intent badge on a crew member an Ironbound will strike: "-4". */
-export function drawIntentBadge(ctx, x, y, dmg, lethal) {
-  const label = `-${dmg}`;
+/** Size of an intent badge. */
+export function intentBadgeSize(ctx, dmg) {
   ctx.font = `bold 13px ${FONT}`;
-  const w = ctx.measureText(label).width + 22;
+  return { w: Math.ceil(ctx.measureText(`-${dmg}`).width) + 22, h: 18 };
+}
+
+/** A red intent badge in `rect` on a crew member an Ironbound will strike: "-4". */
+export function drawIntentBadge(ctx, rect, dmg, lethal) {
+  const { x, y, w, h } = rect;
   ctx.fillStyle = lethal ? '#ff3b2a' : '#a8281c';
-  rr(ctx, x - w / 2, y - 9, w, 18, 9);
+  rr(ctx, x, y, w, h, 9);
   ctx.fill();
   ctx.strokeStyle = 'rgba(255,220,200,0.9)';
   ctx.lineWidth = 1.5;
@@ -162,14 +188,15 @@ export function drawIntentBadge(ctx, x, y, dmg, lethal) {
   // fang glyph
   ctx.fillStyle = '#fff';
   ctx.beginPath();
-  ctx.moveTo(x - w / 2 + 6, y - 5);
-  ctx.lineTo(x - w / 2 + 14, y - 5);
-  ctx.lineTo(x - w / 2 + 10, y + 5);
+  ctx.moveTo(x + 6, y + 4);
+  ctx.lineTo(x + 14, y + 4);
+  ctx.lineTo(x + 10, y + 14);
   ctx.closePath();
   ctx.fill();
+  ctx.font = `bold 13px ${FONT}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, x - w / 2 + 16, y + 0.5);
+  ctx.fillText(`-${dmg}`, x + 16, y + h / 2 + 0.5);
 }
 
 /** A dashed line from a foe's planned spot to its target, and a ring where it will stand. */
@@ -190,31 +217,40 @@ export function drawIntentLine(ctx, from, to, ring) {
   }
 }
 
-/** Floating numbers and words: damage, MISS with its reason, KO, PULLED. */
-export function drawPopups(ctx, popups, now) {
-  for (const p of popups) {
-    const age = now - p.born;
-    if (age < 0 || age > p.life) continue;
-    const k = age / p.life;
-    const y = p.y - 16 - k * 26;
-    ctx.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : 1;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `bold ${p.size ?? 22}px ${FONT}`;
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = 'rgba(20,10,5,0.9)';
-    ctx.strokeText(p.text, p.x, y);
-    ctx.fillStyle = p.color;
-    ctx.fillText(p.text, p.x, y);
-    if (p.sub) {
-      ctx.font = `bold 12px ${FONT_NARROW}`;
-      ctx.lineWidth = 4;
-      ctx.strokeText(p.sub, p.x, y + 18);
-      ctx.fillStyle = '#ffe9b0';
-      ctx.fillText(p.sub, p.x, y + 18);
-    }
-    ctx.globalAlpha = 1;
+/** Size of a floating word or number (with its optional reason line beneath). */
+export function popupSize(ctx, p) {
+  ctx.font = `bold ${p.size ?? 22}px ${FONT}`;
+  let w = ctx.measureText(p.text).width;
+  if (p.sub) {
+    ctx.font = `bold 12px ${FONT_NARROW}`;
+    w = Math.max(w, ctx.measureText(p.sub).width);
   }
+  return { w: Math.ceil(w) + 8, h: (p.size ?? 22) + (p.sub ? 16 : 0) };
+}
+
+/** One floating number or word in `rect` (damage, MISS and why, a status), fading out at the end of its life. */
+export function drawPopup(ctx, p, rect, now) {
+  const age = now - p.born;
+  const k = age / p.life;
+  ctx.globalAlpha = k > 0.8 ? Math.max(0, (1 - k) / 0.2) : 1;
+  const cx = rect.x + rect.w / 2;
+  const size = p.size ?? 22;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `bold ${size}px ${FONT}`;
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = 'rgba(20,10,5,0.9)';
+  ctx.strokeText(p.text, cx, rect.y + size / 2);
+  ctx.fillStyle = p.color;
+  ctx.fillText(p.text, cx, rect.y + size / 2);
+  if (p.sub) {
+    ctx.font = `bold 12px ${FONT_NARROW}`;
+    ctx.lineWidth = 4;
+    ctx.strokeText(p.sub, cx, rect.y + size + 7);
+    ctx.fillStyle = '#ffe9b0';
+    ctx.fillText(p.sub, cx, rect.y + size + 7);
+  }
+  ctx.globalAlpha = 1;
 }
 
 /** A path preview: dots along the steps the selected unit would walk. */

@@ -1,25 +1,11 @@
 // The screens around the battles: title (diorama, menu, content strip) and the victory / defeat card.
-import { ABILITY_COUNT } from './abilities.js';
-import { BATTLE_COUNT } from './battles.js';
-import { CLASS_COUNT } from './classes.js';
-import { BOSS_COUNT, ENEMY_COUNT } from './enemies.js';
-import { TERRAIN_COUNT } from './board-terrain.js';
-import { STATUS_COUNT } from './statuses.js';
-import { DIFFICULTY_IDS, DIFFICULTIES } from './battle-state.js';
+import { contentStrip } from './content-counts.js';
 import { RULE_SENTENCE } from './magnet-field.js';
 import { COLORS, alpha } from './palette.js';
 import { drawBoard, drawFieldArcs, drawScene, drawHorseshoe } from './render-board.js';
 import { drawUnit } from './render-figures.js';
 import { LAYOUT, panel, rr, text, wrap } from './render-ui.js';
 import { createProjection } from './iso-projection.js';
-
-/** The honest content counts, read from the data tables themselves. */
-export function contentStrip() {
-  const parts = [`${BATTLE_COUNT} BATTLES`, `${CLASS_COUNT} CLASSES`, `${ABILITY_COUNT} ABILITIES`, `${ENEMY_COUNT} IRONBOUND`];
-  if (BOSS_COUNT) parts.push(`${BOSS_COUNT} BOSSES`);
-  parts.push(`${TERRAIN_COUNT} TERRAIN`, `${STATUS_COUNT} STATUSES`, `${DIFFICULTY_IDS.length} DIFFICULTIES`);
-  return parts.join(' · ');
-}
 
 function drawStrip(ctx, y) {
   const s = contentStrip();
@@ -72,8 +58,7 @@ export function drawTitle(ctx, model, regions) {
     regions.push({ x: mx, y: my, w: 360, h: 46, action: { type: 'menu', index: i } });
     my += 54;
   });
-  text(ctx, `Difficulty: ${DIFFICULTIES[model.difficulty].name}  (D to change)`, mx + 4, my + 18, { size: 13, color: COLORS.creamDim });
-  text(ctx, 'Up / Down and Enter, or click · M mute', mx + 4, my + 38, { size: 12, color: COLORS.muted });
+  text(ctx, 'Up / Down and Enter, or click · D difficulty · M mute', mx + 4, my + 14, { size: 13, color: COLORS.creamDim });
   drawStrip(ctx, LAYOUT.height - 30);
 }
 

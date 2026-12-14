@@ -5,16 +5,39 @@ import { hitChance } from './combat-math.js';
 import { manhattan } from './board-terrain.js';
 import { reachableTiles } from './pathfinding.js';
 import { resolvePull } from './slide-resolver.js';
+import { cartOf, zoneHeld } from './objectives.js';
 import { liveUnits, unitById } from './units.js';
 
-/** How good a board is for the crew: foe hit points and lives gone, crew ones kept. */
+/** How good a board is for the crew: foe hit points and lives gone, crew ones kept, the objective advanced. */
 export function boardValue(state) {
   let v = 0;
+  const obj = state.objective;
   for (const u of state.units) {
-    if (u.side === 'foe') v += u.ko ? 14 + u.maxHp : u.maxHp - u.hp;
+    if (u.side === 'foe') v += u.ko ? 14 + u.maxHp : (u.maxHp - u.hp) * (obj.type === 'forge' && u.boss ? 0.2 : 1);
     else v -= u.ko ? 30 + u.maxHp : (u.maxHp - u.hp) * 1.3;
   }
+  if (obj.type === 'hold' && zoneHeld(state)) v += 10;
+  if (obj.type === 'sabotage') v += (obj.wrecked ?? 0) * 40;
+  const cart = cartOf(state);
+  if (obj.type === 'escort' && cart) {
+    v -= cart.ko ? 80 : Math.min(...obj.exit.map((e) => manhattan(cart.x, cart.y, e.x, e.y))) * 3;
+  }
   return v;
+}
+
+/** Where the objective wants the crew to stand: the hold ground, a target pylon, the cart. */
+function objectivePull(state, x, y) {
+  const obj = state.objective;
+  if (obj.type === 'hold') return Math.min(...obj.zone.map((z) => manhattan(z.x, z.y, x, y)));
+  if (obj.type === 'sabotage') {
+    const targets = state.magnets.filter((m) => m.wreck);
+    return targets.length ? Math.min(...targets.map((m) => manhattan(m.x, m.y, x, y))) : 0;
+  }
+  if (obj.type === 'escort') {
+    const cart = cartOf(state);
+    return cart ? Math.max(0, manhattan(cart.x, cart.y, x, y) - 2) * 0.5 : 0;
+  }
+  return 0;
 }
 
 /** Ironbound blows that could land on a tile next round (a rough danger count). */
@@ -44,8 +67,8 @@ export function planCrewUnit(state, unitId, options = {}) {
     mu.y = node.y;
     mu.moved = true;
     const nearest = foes.length ? Math.min(...foes.map((f) => manhattan(f.x, f.y, node.x, node.y))) : 0;
-    const wantsClose = unit.kind === 'mason' || unit.kind === 'foreman' ? 1.2 : 0.4;
-    const position = -nearest * wantsClose - danger(moved, node.x, node.y) * (unit.hp <= 4 ? 4 : 1.2) - node.cost * 0.05;
+    const wantsClose = unit.heavy || unit.kind === 'foreman' ? 1.2 : 0.4;
+    const position = -objectivePull(state, node.x, node.y) * 1.5 - nearest * wantsClose - danger(moved, node.x, node.y) * (unit.hp <= 4 ? 4 : 1.2) - node.cost * 0.05;
     // Waiting here: just the pull.
     {
       const sim = cloneState(moved);

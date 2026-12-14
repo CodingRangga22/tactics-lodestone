@@ -4,6 +4,8 @@ import { COLORS, FONT, FONT_NARROW, alpha } from './palette.js';
 import { drawHorseshoe } from './render-board.js';
 import { drawUnit } from './render-figures.js';
 import { RULE_SENTENCE } from './magnet-field.js';
+import { contentStrip } from './content-counts.js';
+import { OBJECTIVES, objectiveProgress } from './objectives.js';
 import { listStatuses } from './statuses.js';
 
 export const LAYOUT = {
@@ -185,13 +187,9 @@ export function drawObjective(ctx, state, foesLeft, x, y) {
   const w = 236;
   const h = 46;
   panel(ctx, x, y, w, h);
-  const kind = { rout: 'ROUT', survive: 'HOLD', boss: 'BOSS' }[state.objective.type] ?? 'ROUT';
+  const kind = OBJECTIVES[state.objective.type]?.short ?? 'ROUT';
   text(ctx, `OBJECTIVE · ${kind}`, x + 10, y + 17, { size: 11, color: COLORS.gold });
-  const line =
-    state.objective.type === 'survive'
-      ? `Hold to round ${state.objective.maxRounds} · ${foesLeft} foes`
-      : `${foesLeft} Ironbound left · by round ${state.objective.maxRounds}`;
-  text(ctx, line, x + 10, y + 36, { size: 13, color: COLORS.cream, max: w - 20 });
+  text(ctx, objectiveProgress(state), x + 10, y + 36, { size: 13, color: COLORS.cream, max: w - 20 });
 }
 
 export function drawLegend(ctx, items, x, y) {
@@ -276,16 +274,13 @@ function drawForecast(ctx, model, x, y, w) {
     const r = model.pullReport;
     header(ctx, 'THE PULL', x + 10, y + 16, w - 20, 'what the field did');
     text(ctx, r.title, x + 12, y + 42, { size: 14, color: COLORS.magnet, max: w - 24 });
-    let ly = y + 64;
-    const lines = r.lines.length ? r.lines : ['Nothing slid: no iron was in reach.'];
-    for (const line of lines) {
-      for (const l of wrap(ctx, line, w - 30, `bold 12px ${FONT}`)) {
-        if (ly > y + h - 10) break;
-        text(ctx, l, x + 14, ly, { size: 12, color: line.includes('KO') || line.includes('INTO') ? COLORS.gold : COLORS.cream });
-        ly += 16;
-      }
-      ly += 3;
+    // At most 7 lines at 13 px; the newest slides are the ones kept.
+    const lines = [];
+    for (const line of r.lines.length ? r.lines : ['Nothing slid: no iron was in reach.']) {
+      for (const l of wrap(ctx, line, w - 30, `bold 13px ${FONT}`)) lines.push({ l, hot: line.includes('KO') || line.includes('INTO') });
     }
+    lines.slice(0, 7).forEach((row, i) => text(ctx, row.l, x + 14, y + 66 + i * 19, { size: 13, color: row.hot ? COLORS.gold : COLORS.cream }));
+    if (lines.length > 7) text(ctx, `+${lines.length - 7} more in the log`, x + w - 12, y + h - 8, { size: 11, color: COLORS.muted, align: 'right' });
     return h;
   }
   if (!f) {
@@ -341,12 +336,13 @@ function drawForecast(ctx, model, x, y, w) {
 
 function drawIntents(ctx, model, x, y, w) {
   const intents = model.intents ?? [];
-  const rows = Math.min(intents.length, 6);
+  const rows = Math.min(intents.length, 5);
   const h = 30 + Math.max(1, rows) * 19;
   panel(ctx, x, y, w, h);
   header(ctx, 'ENEMY INTENTS', x + 10, y + 16, w - 20, 'after the pull, exact');
   if (!intents.length) text(ctx, model.intentNote ?? 'No Ironbound left to act', x + 12, y + 40, { size: 12, color: COLORS.creamDim });
-  intents.slice(0, 6).forEach((it, i) => {
+  if (intents.length > 5) text(ctx, `+${intents.length - 5} more`, x + w - 10, y + 16, { size: 10, color: COLORS.muted, align: 'right' });
+  intents.slice(0, 5).forEach((it, i) => {
     const yy = y + 38 + i * 19;
     ctx.fillStyle = it.kills ? COLORS.bad : COLORS.foe;
     ctx.beginPath();
@@ -364,22 +360,50 @@ function drawIntents(ctx, model, x, y, w) {
   return h;
 }
 
-function drawLog(ctx, model, x, y, w, h) {
+export const LOG_LINES = 7;
+
+/** The battle log: the last 7 lines at most, 13 px. Returns its height. */
+function drawLog(ctx, model, x, y, w, maxH) {
+  const lineH = 18;
+  const maxLines = Math.max(3, Math.min(LOG_LINES, Math.floor((maxH - 34) / lineH)));
+  const h = 34 + maxLines * lineH;
   panel(ctx, x, y, w, h);
-  header(ctx, 'BATTLE LOG', x + 10, y + 16, w - 20);
+  header(ctx, 'BATTLE LOG', x + 10, y + 16, w - 20, 'newest last');
   const tones = { info: COLORS.creamDim, good: COLORS.good, bad: '#ff9a88', miss: COLORS.miss, pull: COLORS.magnet };
-  const lineH = 15;
-  const maxLines = Math.floor((h - 30) / lineH);
   const lines = [];
   for (let i = model.state.log.length - 1; i >= 0 && lines.length < maxLines; i -= 1) {
     const entry = model.state.log[i];
-    const wrapped = wrap(ctx, entry.text, w - 24, `600 11px ${FONT_NARROW}`);
+    const wrapped = wrap(ctx, entry.text, w - 30, `600 13px ${FONT_NARROW}`);
     for (let j = wrapped.length - 1; j >= 0 && lines.length < maxLines; j -= 1) lines.unshift({ text: wrapped[j], tone: entry.tone, cont: j > 0 });
   }
-  lines.forEach((l, i) => text(ctx, l.text, x + (l.cont ? 18 : 12), y + 34 + i * lineH, { size: 11, color: tones[l.tone] ?? COLORS.creamDim, narrow: true, weight: '600' }));
+  lines.forEach((l, i) => text(ctx, l.text, x + (l.cont ? 20 : 12), y + 36 + i * lineH, { size: 13, color: tones[l.tone] ?? COLORS.creamDim, narrow: true, weight: '600' }));
+  return h;
 }
 
-export function drawRightPanel(ctx, model) {
+/** The terrain key: a one-line header (click or L to open), or two columns of swatch, name and effect. */
+function drawTerrainKey(ctx, model, x, y, w, maxH, regions) {
+  const items = model.legend ?? [];
+  const open = model.legendOpen && items.length;
+  const rows = open ? Math.min(Math.ceil(items.length / 2), Math.floor((maxH - 28) / 30)) : 0;
+  const h = 26 + rows * 30 + (open ? 4 : 0);
+  panel(ctx, x, y, w, h);
+  text(ctx, `TERRAIN KEY · ${items.length}`, x + 10, y + 17, { size: 11, color: COLORS.gold });
+  text(ctx, open ? 'L or click: hide' : 'L or click: show', x + w - 10, y + 17, { size: 11, color: COLORS.creamDim, align: 'right', narrow: true });
+  if (regions) regions.push({ x, y, w, h: 24, action: { type: 'legend' } });
+  const colW = (w - 16) / 2;
+  items.slice(0, rows * 2).forEach((it, i) => {
+    const cx = x + 8 + (i % 2) * colW;
+    const cy = y + 28 + Math.floor(i / 2) * 30;
+    ctx.fillStyle = it.color;
+    rr(ctx, cx, cy + 2, 13, 13, 3);
+    ctx.fill();
+    text(ctx, it.name, cx + 19, cy + 13, { size: 12, color: COLORS.cream, narrow: true, max: colW - 24 });
+    text(ctx, it.legend, cx + 19, cy + 27, { size: 11, color: COLORS.creamDim, narrow: true, weight: '600', max: colW - 24 });
+  });
+  return h;
+}
+
+export function drawRightPanel(ctx, model, regions) {
   const L = LAYOUT.panel;
   // A calm backdrop for the whole column so the scene never shows through the numbers.
   ctx.fillStyle = 'rgba(22,19,22,0.88)';
@@ -388,7 +412,10 @@ export function drawRightPanel(ctx, model) {
   y += drawUnitCard(ctx, model, L.x, y, L.w) + 6;
   y += drawForecast(ctx, model, L.x, y, L.w) + 6;
   y += drawIntents(ctx, model, L.x, y, L.w) + 6;
-  drawLog(ctx, model, L.x, y, L.w, L.y + L.h - y);
+  const bottom = L.y + L.h;
+  const keyRoom = model.legendOpen ? bottom - y - (34 + 5 * 18) - 6 : 26;
+  y += drawLog(ctx, model, L.x, y, L.w, bottom - y - keyRoom - 6) + 6;
+  drawTerrainKey(ctx, model, L.x, y, L.w, bottom - y, regions);
 }
 
 // ------------------------------------------------------------------ ability bar
@@ -502,6 +529,119 @@ const GLYPHS = {
     ctx.fillRect(x - 2, y - 8, 4, 16);
     ctx.fillRect(x - 8, y - 2, 16, 4);
   },
+  pick(ctx, x, y) {
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x - 9, y - 4);
+    ctx.quadraticCurveTo(x, y - 11, x + 9, y - 4);
+    ctx.stroke();
+    ctx.fillRect(x - 1, y - 7, 3, 16);
+  },
+  pit(ctx, x, y) {
+    ctx.beginPath();
+    ctx.ellipse(x, y + 2, 9, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(x - 1, y - 10, 2, 7);
+  },
+  fill(ctx, x, y) {
+    ctx.beginPath();
+    ctx.moveTo(x - 9, y + 7);
+    ctx.lineTo(x, y - 6);
+    ctx.lineTo(x + 9, y + 7);
+    ctx.closePath();
+    ctx.fill();
+  },
+  sand(ctx, x, y) {
+    for (const [dx, dy] of [[-6, 4], [0, 4], [6, 4], [-3, -1], [3, -1], [0, -6]]) ctx.fillRect(x + dx - 1.5, y + dy - 1.5, 3, 3);
+  },
+  plank(ctx, x, y) {
+    ctx.fillRect(x - 9, y - 3, 18, 6);
+    ctx.fillRect(x - 7, y + 3, 2, 5);
+    ctx.fillRect(x + 5, y + 3, 2, 5);
+  },
+  crate(ctx, x, y) {
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x - 7, y - 7, 14, 14);
+    ctx.beginPath();
+    ctx.moveTo(x - 7, y - 7);
+    ctx.lineTo(x + 7, y + 7);
+    ctx.stroke();
+  },
+  raise(ctx, x, y) {
+    ctx.fillRect(x - 8, y + 2, 16, 6);
+    ctx.beginPath();
+    ctx.moveTo(x - 5, y - 1);
+    ctx.lineTo(x, y - 9);
+    ctx.lineTo(x + 5, y - 1);
+    ctx.closePath();
+    ctx.fill();
+  },
+  rally(ctx, x, y) {
+    ctx.beginPath();
+    ctx.moveTo(x - 8, y - 3);
+    ctx.lineTo(x + 6, y - 9);
+    ctx.lineTo(x + 6, y + 9);
+    ctx.lineTo(x - 8, y + 3);
+    ctx.closePath();
+    ctx.fill();
+  },
+  drop(ctx, x, y) {
+    ctx.beginPath();
+    ctx.moveTo(x, y - 9);
+    ctx.quadraticCurveTo(x + 8, y + 1, x, y + 8);
+    ctx.quadraticCurveTo(x - 8, y + 1, x, y - 9);
+    ctx.fill();
+  },
+  staff(ctx, x, y) {
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y + 9);
+    ctx.lineTo(x + 6, y - 9);
+    ctx.stroke();
+  },
+  spark(ctx, x, y) {
+    ctx.beginPath();
+    ctx.moveTo(x + 2, y - 10);
+    ctx.lineTo(x - 6, y + 1);
+    ctx.lineTo(x, y + 1);
+    ctx.lineTo(x - 3, y + 10);
+    ctx.lineTo(x + 6, y - 2);
+    ctx.lineTo(x, y - 2);
+    ctx.closePath();
+    ctx.fill();
+  },
+  surge(ctx, x, y) {
+    drawHorseshoe(ctx, x - 2, y + 8, 13, false);
+    ctx.fillRect(x + 6, y - 8, 2, 6);
+    ctx.fillRect(x + 4, y - 6, 6, 2);
+  },
+  shield(ctx, x, y) {
+    ctx.beginPath();
+    ctx.moveTo(x - 7, y - 8);
+    ctx.lineTo(x + 7, y - 8);
+    ctx.lineTo(x + 7, y + 1);
+    ctx.lineTo(x, y + 9);
+    ctx.lineTo(x - 7, y + 1);
+    ctx.closePath();
+    ctx.fill();
+  },
+  fire(ctx, x, y) {
+    ctx.beginPath();
+    ctx.moveTo(x, y - 10);
+    ctx.quadraticCurveTo(x + 9, y, x + 5, y + 8);
+    ctx.lineTo(x - 5, y + 8);
+    ctx.quadraticCurveTo(x - 9, y, x, y - 10);
+    ctx.fill();
+  },
+  wind(ctx, x, y) {
+    ctx.lineWidth = 2.2;
+    for (const dy of [-5, 0, 5]) {
+      ctx.beginPath();
+      ctx.moveTo(x - 9, y + dy);
+      ctx.lineTo(x + 6 - Math.abs(dy) * 0.4, y + dy);
+      ctx.stroke();
+    }
+  },
 };
 
 export function drawGlyph(ctx, icon, x, y, color) {
@@ -559,6 +699,16 @@ export function drawAbilityBar(ctx, model, regions) {
 export function drawHints(ctx, line) {
   const L = LAYOUT.hints;
   text(ctx, line, L.x + 2, L.y + 14, { size: 11, color: COLORS.creamDim, narrow: true, weight: '600', max: L.w });
+}
+
+/** The content strip with the counts from the data tables, full width along the very bottom (the cover shows it). */
+export function drawContentStrip(ctx) {
+  const y = LAYOUT.height - 26;
+  ctx.fillStyle = 'rgba(20,16,18,0.96)';
+  ctx.fillRect(0, y, LAYOUT.width, 26);
+  ctx.fillStyle = alpha(COLORS.gold, 0.7);
+  ctx.fillRect(0, y, LAYOUT.width, 1);
+  text(ctx, contentStrip(), LAYOUT.width / 2, y + 19, { size: 16, color: COLORS.gold, align: 'center', max: LAYOUT.width - 16 });
 }
 
 /** A phase banner across the board ("THE PULL", "IRONBOUND TURN"). */
