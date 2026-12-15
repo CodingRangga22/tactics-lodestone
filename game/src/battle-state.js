@@ -43,6 +43,7 @@ export function createBattle(plan, crew, seed, difficultyId = 'journeyman') {
     lodestone: null,
     round: 1,
     phase: 'crew',
+    lastMiss: null,
     rng: mixSeed(seed, plan.index + 17),
     log: [],
     stats: { crewLost: 0, foesDown: 0, terrainKills: 0, pullKills: 0, biggestChain: 0, misses: 0, hits: 0 },

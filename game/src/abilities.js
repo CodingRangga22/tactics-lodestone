@@ -1,7 +1,7 @@
 // What each crew ability may target and how it changes the board when used: blows, shoves, hooks, statuses, magnets, terrain, heals.
 import { ABILITIES, ABILITY_COUNT, ABILITY_IDS } from './ability-data.js';
 import { DIRS, TERRAIN, inBounds, manhattan, setTerrain, tileAt } from './board-terrain.js';
-import { damageRange, hitChance, missReason } from './combat-math.js';
+import { damageRange, hitChance, missFix, missReason } from './combat-math.js';
 import { ENEMIES } from './enemies.js';
 import { allMagnets, isIron, magnetAt } from './magnet-field.js';
 import { nextRandom, randomInt } from './random.js';
@@ -133,6 +133,20 @@ export function applyAbility(state, user, abId, target, force = null) {
     result.hit = roll < hc.chance / 100;
     if (!result.hit) {
       result.missWhy = missReason(hc, roll);
+      // The structured miss behind the WHY IT MISSED card: the real roll, every modifier that
+      // applied, and the fix those same rules give. Forecasts run on clones, so only a real
+      // miss ever lands on the live state.
+      result.miss = {
+        user: unitLabel(user),
+        ability: ab.name,
+        victim: unitLabel(victim),
+        roll: Math.min(99, Math.floor(roll * 100)),
+        chance: hc.chance,
+        parts: hc.parts,
+        fix: missFix(state, user, ab, victim, hc),
+        round: state.round,
+      };
+      state.lastMiss = result.miss;
       result.events.push({ type: 'miss', x: victim.x, y: victim.y, unit: victim.id, why: result.missWhy });
       result.lines.push(`MISS - ${unitLabel(user)} ${ab.name} on ${unitLabel(victim)}: ${result.missWhy}`);
       return result;

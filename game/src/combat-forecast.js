@@ -130,7 +130,10 @@ export function forecastAction(state, userId, abId, target) {
 
   return {
     abId,
+    abName: ab.name,
     target,
+    victimLabel: victim ? unitLabel(victim) : '',
+    midDmg: ab.dmg && victim ? mid : 0,
     hit: hit.chance,
     hitParts: hit.parts,
     dmgMin: dmg.min,

@@ -1,4 +1,5 @@
 // Hit chance and damage numbers, each with its itemised parts, plus the words that explain a miss.
+import { ABILITIES } from './ability-data.js';
 import { manhattan, tileAt } from './board-terrain.js';
 import { ENEMIES } from './enemies.js';
 import { hasStatus } from './statuses.js';
@@ -94,6 +95,29 @@ export function missReason(hit, roll) {
   const rolled = `rolled ${Math.min(99, Math.floor(roll * 100))} vs ${hit.chance}%`;
   if (penalties.length === 0) return `no penalty · ${rolled}`;
   return `${penalties.map((p) => `${p.label.toLowerCase()} ${p.value}%`).join(', ')} · ${rolled}`;
+}
+
+/**
+ * The best fix for a miss, computed from the same modifiers that caused it: each candidate removes
+ * one penalty (or adds the mark bonus), and the resulting chance is the old chance plus that gain,
+ * clamped the way hitChance clamps. Returns {label, gain, chance}.
+ */
+export function missFix(state, user, ab, target, hit) {
+  const candidates = [];
+  for (const part of hit.parts.slice(1)) {
+    if (typeof part.value !== 'number' || part.value >= 0) continue;
+    if (part.label.startsWith('Range')) candidates.push({ label: 'STEP TO RANGE 3', gain: -part.value, rank: 2 });
+    else if (part.label.endsWith('cover')) candidates.push({ label: `SHOOT PAST THE ${part.label.split(' ')[0].toUpperCase()}`, gain: -part.value, rank: 3 });
+    else if (part.label === 'Uphill') candidates.push({ label: 'TAKE HIGH GROUND', gain: -part.value + (ab.ranged ? 5 : 0), rank: 4 });
+    else if (part.label === 'Target braced') candidates.push({ label: 'WAIT OUT THE BRACE', gain: -part.value, rank: 1 });
+  }
+  const canMark = state.units.some(
+    (u) => u.side === user.side && !u.ko && u.abilities.some((id) => ABILITIES[id].status?.id === 'marked'),
+  );
+  if (canMark && !hasStatus(target, 'marked')) candidates.push({ label: 'MARK IT FIRST', gain: 15, rank: 0 });
+  candidates.sort((a, b) => b.gain - a.gain || b.rank - a.rank);
+  const best = candidates[0] ?? { label: 'NO PENALTY TO REMOVE', gain: 0 };
+  return { label: best.label, gain: best.gain, chance: clamp(hit.chance + best.gain, 10, 100) };
 }
 
 /** The exact damage an Ironbound attack deals (their blows always land), with its parts. */

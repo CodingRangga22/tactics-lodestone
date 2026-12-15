@@ -4,7 +4,8 @@ import { cloneState, createBattle } from './battle-state.js';
 import { layoutBattle } from './battles.js';
 import { DEFAULT_CREW, buyUpgrade, newCampaign } from './campaign.js';
 import { applyCrewPlan, crewPlanOrder, planCrewUnit } from './crew-autopilot.js';
-import { forecastPull, slideKills } from './combat-forecast.js';
+import { forecastAction, forecastPull, slideKills } from './combat-forecast.js';
+import { reachableTiles } from './pathfinding.js';
 import { commitAbility, createSession, endCrewTurn, isBusy, updateSession } from './battle-controller.js';
 import { isLethal, resolvePull } from './slide-resolver.js';
 import { checkOutcome, endRound, runFoePhase, runPullPhase } from './turn-order.js';
@@ -107,6 +108,45 @@ export function coverCandidates(seed) {
 
 const COVER_BATTLES = [0, 1, 2];
 
+/**
+ * A real miss by another crew member before the forecast moment, searched deterministically:
+ * move plus ability plus target, rolled with the battle's own dice on a clone (so a miss there
+ * is the miss the live commit rolls), keeping only options that leave the forecast action, its
+ * chain and its big numbers exactly as they were. The WHY IT MISSED card reads this miss.
+ */
+function findMissFirst(state, best) {
+  const want = forecastAction(state, best.uid, best.abId, best.t);
+  const options = [];
+  for (const u of state.units) {
+    if (u.side !== 'crew' || u.ko || u.acted || u.id === best.uid) continue;
+    for (const node of reachableTiles(state, u).values()) {
+      const moved = cloneState(state);
+      const mu = unitById(moved, u.id);
+      mu.x = node.x;
+      mu.y = node.y;
+      mu.moved = true;
+      for (const abId of mu.abilities) {
+        if (!ABILITIES[abId].hit) continue;
+        for (const t of abilityTargets(moved, mu, abId)) {
+          if (!t.unitId || t.unitId === best.t.unitId) continue;
+          const victim = unitById(moved, t.unitId);
+          if (!victim || victim.side !== 'foe') continue;
+          const sim = cloneState(moved);
+          const res = applyAbility(sim, unitById(sim, u.id), abId, t);
+          if (res.hit || !res.miss) continue;
+          const again = bestCoverAction(sim, u.id);
+          if (!again || again.uid !== best.uid || again.abId !== best.abId || again.t.unitId !== best.t.unitId) continue;
+          const f = forecastAction(sim, best.uid, best.abId, best.t);
+          if (f.chain !== want.chain || f.big.map((b) => b.value).join() !== want.big.map((b) => b.value).join()) continue;
+          options.push({ uid: u.id, moveTo: node, abId, t, parts: res.miss.parts.length, crowd: crowding(sim), cost: node.cost });
+        }
+      }
+    }
+  }
+  options.sort((a, b) => a.crowd - b.crowd || b.parts - a.parts || a.cost - b.cost);
+  return options[0] ?? null;
+}
+
 function stageCover(seed) {
   const pick = coverCandidates(seed)[0] ?? null;
   const index = pick ? pick.index : 0;
@@ -114,8 +154,19 @@ function stageCover(seed) {
   const state = session.state;
   playRounds(state, pick ? pick.round : 1);
   let best = bestCoverAction(state);
-  // One other crew member strikes first, for real: the big damage number on the board.
-  const striker = crewPlanOrder(state).find((u) => !best || u.id !== best.uid);
+  // One other crew member shoots first and misses, for real: the WHY IT MISSED card's subject,
+  // with the forecast moment untouched. Only when no such miss exists does a striker hit first.
+  const missFirst = best ? findMissFirst(state, best) : null;
+  if (missFirst) {
+    const su = unitById(state, missFirst.uid);
+    su.x = missFirst.moveTo.x;
+    su.y = missFirst.moveTo.y;
+    su.moved = true;
+    commitAbility(session, su, missFirst.abId, missFirst.t);
+    settle(session);
+    best = bestCoverAction(state, missFirst.uid) ?? best;
+  }
+  const striker = !missFirst && best ? crewPlanOrder(state).find((u) => u.id !== best.uid) : null;
   if (striker && best) {
     const before = cloneState(state);
     const plan = planCrewUnit(state, striker.id);
@@ -139,8 +190,10 @@ function stageCover(seed) {
     session.ui.ability = best.abId;
     session.ui.target = best.t;
   }
-  // The cover carries the content strip along the very bottom, in place of the key hints.
+  // The cover carries the content strip along the very bottom, in place of the key hints, and
+  // its right panel swaps the battle log for the WHY IT MISSED card.
   session.showStrip = true;
+  session.cover = true;
   session.time += 0.3;
   return { screen: 'battle', session };
 }

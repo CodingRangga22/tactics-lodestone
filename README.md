@@ -18,8 +18,10 @@ iron - then end the turn and watch the field do the work.
 
 Every move is forecast before you commit: a bubble on the target ("-4 · 95% / then PULLED 1 INTO PIT"),
 slide arrows on the board, a rule gauge ("END OF ROUND: 4 IRON PULL 1-2"), an itemised damage and hit
-breakdown with KILL %, a CHAIN line that spells out the pull, and exact ENEMY INTENTS. A miss says why,
-with the real modifiers ("MISS - range 4 -5% · rolled 92 vs 85%").
+breakdown with KILL %, a CHAIN line that spells out the pull, exact ENEMY INTENTS, a callout for the
+predicted outcome ("1 INTO THE PIT!") and a PLAN ribbon that spells the whole turn, foes' answer
+included. A miss says why, with the real modifiers ("MISS - range 4 -5% · rolled 92 vs 85%"), and the
+cover's WHY IT MISSED card shows the roll, every modifier, a hit bar and the fix those rules give.
 
 ![Cover: a Sling Stone forecast that leaves an Iron Golem for the pull to drag into the pit](screenshots/1-cover.jpg)
 

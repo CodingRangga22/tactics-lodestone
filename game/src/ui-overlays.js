@@ -96,8 +96,8 @@ export function drawSlideArrows(ctx, proj, events, heightAt, time) {
 
 /** Size of a slide-end chip ("[icon] RIVET HOUND KO · PIT"). */
 export function endChipSize(ctx, label) {
-  ctx.font = `bold 12px ${FONT_NARROW}`;
-  return { w: Math.ceil(ctx.measureText(label).width) + 30, h: 20 };
+  ctx.font = `bold 13px ${FONT_NARROW}`;
+  return { w: Math.ceil(ctx.measureText(label).width) + 32, h: 22 };
 }
 
 /**
@@ -119,20 +119,20 @@ export function drawEndChip(ctx, rect, label, lethal, drawIcon) {
   ctx.clip();
   drawIcon(rect.x + 11, rect.y + rect.h / 2 + 7);
   ctx.restore();
-  ctx.font = `bold 12px ${FONT_NARROW}`;
+  ctx.font = `bold 13px ${FONT_NARROW}`;
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, rect.x + 23, rect.y + rect.h / 2 + 0.5);
+  ctx.fillText(label, rect.x + 24, rect.y + rect.h / 2 + 0.5);
 }
 
 /** Size of the forecast bubble for its two lines. */
 export function bubbleSize(ctx, main, then) {
-  ctx.font = `bold 22px ${FONT}`;
+  ctx.font = `bold 24px ${FONT}`;
   const w1 = ctx.measureText(main).width;
-  ctx.font = `bold 13px ${FONT_NARROW}`;
+  ctx.font = `bold 14px ${FONT_NARROW}`;
   const w2 = then ? ctx.measureText(then).width : 0;
-  return { w: Math.ceil(Math.max(w1, w2) + 22), h: then ? 50 : 32 };
+  return { w: Math.ceil(Math.max(w1, w2) + 24), h: then ? 54 : 34 };
 }
 
 /** The forecast bubble in `box`, its tail pointing at the target's head at `tip`: "-4 · 85%" and the consequence. */
@@ -160,20 +160,20 @@ export function drawForecastBubble(ctx, box, tip, main, then) {
   const cx = bx + w / 2;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `bold 22px ${FONT}`;
+  ctx.font = `bold 24px ${FONT}`;
   ctx.fillStyle = '#b8321c';
-  ctx.fillText(main, cx, by + 17);
+  ctx.fillText(main, cx, by + 18);
   if (then) {
-    ctx.font = `bold 13px ${FONT_NARROW}`;
+    ctx.font = `bold 14px ${FONT_NARROW}`;
     ctx.fillStyle = /PIT|WATER|FORGE|KO/.test(then) ? '#c2261a' : '#1f5f8a';
-    ctx.fillText(then, cx, by + 38);
+    ctx.fillText(then, cx, by + 41);
   }
 }
 
 /** Size of an intent badge. */
 export function intentBadgeSize(ctx, dmg) {
-  ctx.font = `bold 13px ${FONT}`;
-  return { w: Math.ceil(ctx.measureText(`-${dmg}`).width) + 22, h: 18 };
+  ctx.font = `bold 14px ${FONT}`;
+  return { w: Math.ceil(ctx.measureText(`-${dmg}`).width) + 24, h: 20 };
 }
 
 /** A red intent badge in `rect` on a crew member an Ironbound will strike: "-4". */
@@ -193,10 +193,10 @@ export function drawIntentBadge(ctx, rect, dmg, lethal) {
   ctx.lineTo(x + 10, y + 14);
   ctx.closePath();
   ctx.fill();
-  ctx.font = `bold 13px ${FONT}`;
+  ctx.font = `bold 14px ${FONT}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`-${dmg}`, x + 16, y + h / 2 + 0.5);
+  ctx.fillText(`-${dmg}`, x + 17, y + h / 2 + 0.5);
 }
 
 /** A dashed line from a foe's planned spot to its target, and a ring where it will stand. */
@@ -222,10 +222,10 @@ export function popupSize(ctx, p) {
   ctx.font = `bold ${p.size ?? 22}px ${FONT}`;
   let w = ctx.measureText(p.text).width;
   if (p.sub) {
-    ctx.font = `bold 12px ${FONT_NARROW}`;
+    ctx.font = `bold 13px ${FONT_NARROW}`;
     w = Math.max(w, ctx.measureText(p.sub).width);
   }
-  return { w: Math.ceil(w) + 8, h: (p.size ?? 22) + (p.sub ? 16 : 0) };
+  return { w: Math.ceil(w) + 8, h: (p.size ?? 22) + (p.sub ? 17 : 0) };
 }
 
 /** One floating number or word in `rect` (damage, MISS and why, a status), fading out at the end of its life. */
@@ -244,11 +244,11 @@ export function drawPopup(ctx, p, rect, now) {
   ctx.fillStyle = p.color;
   ctx.fillText(p.text, cx, rect.y + size / 2);
   if (p.sub) {
-    ctx.font = `bold 12px ${FONT_NARROW}`;
+    ctx.font = `bold 13px ${FONT_NARROW}`;
     ctx.lineWidth = 4;
-    ctx.strokeText(p.sub, cx, rect.y + size + 7);
+    ctx.strokeText(p.sub, cx, rect.y + size + 8);
     ctx.fillStyle = '#ffe9b0';
-    ctx.fillText(p.sub, cx, rect.y + size + 7);
+    ctx.fillText(p.sub, cx, rect.y + size + 8);
   }
   ctx.globalAlpha = 1;
 }

@@ -3,7 +3,7 @@ import { ABILITIES, abilityBlocker, abilityTargets } from './abilities.js';
 import { cloneState } from './battle-state.js';
 import { CLASSES } from './classes.js';
 import { forecastAction, forecastPull, slidePhrase } from './combat-forecast.js';
-import { hitChance } from './combat-math.js';
+import { damageRange, hitChance } from './combat-math.js';
 import { planIntents } from './enemy-ai.js';
 import { describeField } from './magnet-field.js';
 import { key, pathTo, reachableTiles } from './pathfinding.js';
@@ -12,11 +12,58 @@ import { unitById, unitLabel } from './units.js';
 
 let memo = { key: '', view: null };
 
-function abilityLine(ab) {
-  const r = ab.range[0] === ab.range[1] ? `R${ab.range[0]}` : `R${ab.range[0]}-${ab.range[1]}`;
-  const dmg = ab.dmg ? `${ab.dmg[0] === ab.dmg[1] ? ab.dmg[0] : `${ab.dmg[0]}-${ab.dmg[1]}`} DMG` : '';
-  const hit = ab.hit ? `${ab.hit}%` : 'SURE';
-  return { line1: [dmg || ab.kind.toUpperCase(), r, hit].join(' · '), line2: ab.desc };
+/**
+ * The one big line on an ability card: "95% · 3-5 DMG", or the status it leaves, or the effect.
+ * Against the forecast target both numbers are the real ones for that target (hit modifiers and
+ * damage bonuses included); otherwise they are the ability's own base numbers.
+ */
+function abilityBig(state, sel, ab, victim) {
+  const hit = ab.hit ? `${victim ? hitChance(state, sel, ab, victim).chance : ab.hit}%` : 'SURE';
+  let effect;
+  if (ab.dmg) {
+    const range = victim ? damageRange(state, sel, ab, victim) : { min: ab.dmg[0], max: ab.dmg[1] };
+    effect = `${range.min === range.max ? range.min : `${range.min}-${range.max}`} DMG`;
+  } else if (ab.status) effect = ab.status.id.toUpperCase();
+  else if (ab.heal) effect = `+${ab.heal} HP`;
+  else effect = ab.kind.toUpperCase();
+  return `${hit} · ${effect}`;
+}
+
+const PULL_END_WORD = { pit: 'INTO THE PIT', sink: 'INTO DEEP WATER', forge: 'INTO THE FORGE' };
+
+/**
+ * The predicted outcome in one shout for the sky over the board, counted from the forecast pull
+ * itself: "1 INTO THE PIT!" with who and the odds beneath. Null when the pull ends nobody.
+ */
+function forecastCallout(f) {
+  const lethal = f.pull.filter((e) => e.ko && unitById(f.sim, e.unit).side === 'foe');
+  if (!lethal.length) return null;
+  const ends = new Set(lethal.map((e) => e.end));
+  const label = ends.size === 1 && PULL_END_WORD[lethal[0].end]
+    ? `${lethal.length} ${PULL_END_WORD[lethal[0].end]}!`
+    : `${lethal.length} IRON KO!`;
+  const who = lethal.map((e) => unitLabel(unitById(f.sim, e.unit))).join(' + ');
+  return { label, sub: `${who} · ${f.hit}% HIT · KILL ${f.kill}%` };
+}
+
+/**
+ * The whole turn on one ribbon, spelled from the forecast and the exact intents after it:
+ * "PLAN: SLING STONE -4 -> END OF ROUND PULL -> IRON GOLEM INTO THE PIT -> FOES ANSWER -4".
+ */
+function planRibbon(f, intents) {
+  const parts = [`PLAN: ${f.abName.toUpperCase()}${f.midDmg ? ` -${f.midDmg}` : ''}`];
+  const lethal = f.pull.filter((e) => e.ko && unitById(f.sim, e.unit).side === 'foe');
+  if (f.pull.length) parts.push('END OF ROUND PULL');
+  for (const e of lethal.slice(0, 2)) {
+    parts.push(`${unitLabel(unitById(f.sim, e.unit))} ${PULL_END_WORD[e.end] ?? 'KO'}`);
+  }
+  if (lethal.length > 2) parts.push(`+${lethal.length - 2} MORE KO`);
+  const answer = intents.filter((i) => i.target);
+  if (answer.length) {
+    const total = answer.reduce((sum, i) => sum + i.dmg, 0);
+    parts.push(`FOES ANSWER -${total}${answer.some((i) => i.kills) ? ' KO' : ''}`);
+  } else parts.push('NO FOE ANSWER');
+  return parts.join(' -> ');
 }
 
 /** The pull alone, spelled out: "SUNSTEP PYLON: RIVET HOUND PULLED 2 INTO PIT -> ...". */
@@ -38,7 +85,7 @@ export function battleView(session) {
   const sel = ui.selected ? unitById(state, ui.selected) : null;
   const hoverKey = ui.hover ? key(ui.hover.x, ui.hover.y) : '';
   const tKey = ui.target ? key(ui.target.x, ui.target.y) : '';
-  const memoKey = [session.id, session.version, ui.selected, ui.ability, tKey, hoverKey, ui.inspect, busy, state.phase, state.log.length].join('|');
+  const memoKey = [session.id, session.version, ui.selected, ui.ability, tKey, hoverKey, ui.inspect, busy, state.phase, state.log.length, state.lastMiss ? `${state.lastMiss.roll}/${state.lastMiss.chance}` : '', session.cover ? 'cover' : ''].join('|');
   if (memo.key === memoKey && memo.view) return memo.view;
 
   const view = {
@@ -58,6 +105,10 @@ export function battleView(session) {
     pullChain: '',
     idleText: '',
     crewLeft: crewLeft(session),
+    lastMiss: state.lastMiss ?? null,
+    coverMiss: !!(session.cover && state.lastMiss),
+    callout: null,
+    plan: '',
   };
   const planning = !busy && state.phase === 'crew' && !state.outcome;
 
@@ -115,6 +166,10 @@ export function battleView(session) {
     view.pullChain = pullChainText(preview, fp.events);
   }
   if (planning) view.intents = planIntents(view.pullState).intents;
+  if (view.forecast) {
+    view.callout = forecastCallout(view.forecast);
+    view.plan = planRibbon(view.forecast, view.intents);
+  }
 
   // While the pull and the Ironbound play out, the panel reports what the pull just did.
   if (!planning && state.lastPull && state.phase !== 'crew') {
@@ -131,13 +186,8 @@ export function battleView(session) {
     view.abilities = sel.abilities.slice(0, 5).map((abId) => {
       const ab = ABILITIES[abId];
       const blocker = abilityBlocker(state, sel, abId);
-      const lines = abilityLine(ab);
-      let line1 = lines.line1;
-      if (!blocker && ui.target && ui.ability === abId && ui.target.unitId) {
-        const victim = unitById(state, ui.target.unitId);
-        if (ab.hit) line1 = `${lines.line1.split(' · ')[0]} · ${hitChance(state, sel, ab, victim).chance}% now`;
-      }
-      return { id: abId, name: ab.name, icon: ab.icon, line1, line2: lines.line2, disabled: !!blocker || !planning, reason: blocker || 'wait', selected: ui.ability === abId };
+      const victim = !blocker && ui.target && ui.ability === abId && ui.target.unitId ? unitById(state, ui.target.unitId) : null;
+      return { id: abId, name: ab.name, icon: ab.icon, big: abilityBig(state, sel, ab, victim), disabled: !!blocker || !planning, reason: blocker || 'wait', selected: ui.ability === abId };
     });
   }
   view.cls = sel ? CLASSES[sel.kind] : null;

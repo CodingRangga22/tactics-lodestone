@@ -1,7 +1,7 @@
 // Colours, fonts and the little colour maths every renderer shares (golden-hour quarry: warm stone, teal water, copper, magnet blue).
 
-export const FONT = 'Bahnschrift, "Segoe UI", "Trebuchet MS", Arial, sans-serif';
-export const FONT_NARROW = '"Bahnschrift SemiCondensed", Bahnschrift, "Arial Narrow", "Segoe UI", sans-serif';
+export const FONT = 'Bahnschrift, "Segoe UI", "Trebuchet MS", "Noto Sans Condensed", Arial, sans-serif';
+export const FONT_NARROW = '"Bahnschrift SemiCondensed", Bahnschrift, "Arial Narrow", "Noto Sans Condensed", "Segoe UI", sans-serif';
 
 export const COLORS = {
   ink: '#1c1714',

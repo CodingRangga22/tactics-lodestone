@@ -103,9 +103,9 @@ export function drawTopBar(ctx, state, sub) {
   ctx.fillStyle = alpha(COLORS.gold, 0.5);
   ctx.fillRect(0, L.h - 1, L.w, 1);
   drawHorseshoe(ctx, 22, 28, 22, false);
-  text(ctx, 'LODESTONE', 40, 24, { size: 20, color: COLORS.gold });
-  text(ctx, RULE_SENTENCE, 162, 22, { size: 14, color: COLORS.cream, weight: '600', max: 760 });
-  if (sub) text(ctx, sub, L.w - 12, 22, { size: 13, color: COLORS.creamDim, align: 'right', narrow: true });
+  const titleW = text(ctx, 'LODESTONE', 40, 24, { size: 20, color: COLORS.gold });
+  text(ctx, RULE_SENTENCE, 40 + titleW + 16, 22, { size: 15, color: COLORS.cream, weight: '600', max: 900 - titleW });
+  if (sub) text(ctx, sub, L.w - 12, 22, { size: 14, color: COLORS.creamDim, align: 'right', narrow: true });
 }
 
 // ------------------------------------------------------------------ turn order
@@ -113,12 +113,12 @@ export function drawTopBar(ctx, state, sub) {
 export function drawTurnOrder(ctx, entries, state, regions) {
   const L = LAYOUT.turn;
   panel(ctx, L.x, L.y, L.w, L.h);
-  text(ctx, `ROUND ${state.round}`, L.x + 12, L.y + 20, { size: 15, color: COLORS.gold });
-  text(ctx, `OF ${state.objective.maxRounds}`, L.x + 12, L.y + 36, { size: 11, color: COLORS.muted });
-  let x = L.x + 78;
+  const roundW = text(ctx, `ROUND ${state.round}`, L.x + 12, L.y + 20, { size: 16, color: COLORS.gold });
+  text(ctx, `OF ${state.objective.maxRounds}`, L.x + 12, L.y + 38, { size: 12, color: COLORS.muted });
+  let x = L.x + Math.max(78, roundW + 24);
   const phaseLabel = { crew: 'CREW', pull: 'THE PULL', foe: 'IRONBOUND', won: 'VICTORY', lost: 'DEFEAT' }[state.phase];
-  text(ctx, 'TURN ORDER', x, L.y + 14, { size: 10, color: COLORS.muted });
-  text(ctx, `NOW: ${phaseLabel}`, L.x + L.w - 10, L.y + 14, { size: 10, color: COLORS.gold, align: 'right' });
+  text(ctx, 'TURN ORDER', x, L.y + 14, { size: 11, color: COLORS.muted });
+  text(ctx, `NOW: ${phaseLabel}`, L.x + L.w - 10, L.y + 14, { size: 12, color: COLORS.gold, align: 'right' });
   const chipW = 34;
   for (const e of entries) {
     if (e.kind === 'pull') {
@@ -130,7 +130,7 @@ export function drawTurnOrder(ctx, entries, state, regions) {
       ctx.lineWidth = 1.5;
       ctx.stroke();
       drawHorseshoe(ctx, x + 12, L.y + 37, 13, false);
-      text(ctx, 'PULL', x + 22, L.y + 35, { size: 12, color: '#d9f6ff' });
+      text(ctx, 'PULL', x + 22, L.y + 36, { size: 13, color: '#d9f6ff' });
       x += 64;
       continue;
     }
@@ -175,12 +175,12 @@ export function drawGauge(ctx, field, x, y) {
   drawHorseshoe(ctx, cx, cy + 6, 16, repel);
   const name = field.lead ? field.lead.name : 'NO LIVE MAGNET';
   const mode = field.lead ? (field.lead.polarity < 0 ? 'REPELS' : 'PULLS') : 'OFF';
-  text(ctx, `FIELD: ${name} · ${mode}`, x + 66, y + 22, { size: 13, color, max: w - 74 });
+  text(ctx, `FIELD: ${name} · ${mode}`, x + 66, y + 22, { size: 14, color, max: w - 74 });
   const line = field.movers
     ? `END OF ROUND: ${field.movers} IRON ${repel ? 'PUSHED' : 'PULL'} ${field.min === field.max ? field.min : `${field.min}-${field.max}`}`
     : 'END OF ROUND: NO IRON MOVES';
-  text(ctx, line, x + 66, y + 45, { size: 16, color: COLORS.cream, max: w - 74 });
-  if (field.magnets.length > 1) text(ctx, `${field.magnets.length} MAGNETS LIVE`, x + w - 8, y + 58, { size: 9, color: COLORS.muted, align: 'right' });
+  text(ctx, line, x + 66, y + 46, { size: 17, color: COLORS.cream, max: w - 74 });
+  if (field.magnets.length > 1) text(ctx, `${field.magnets.length} MAGNETS LIVE`, x + w - 8, y + 59, { size: 11, color: COLORS.muted, align: 'right' });
 }
 
 export function drawObjective(ctx, state, foesLeft, x, y) {
@@ -188,8 +188,8 @@ export function drawObjective(ctx, state, foesLeft, x, y) {
   const h = 46;
   panel(ctx, x, y, w, h);
   const kind = OBJECTIVES[state.objective.type]?.short ?? 'ROUT';
-  text(ctx, `OBJECTIVE · ${kind}`, x + 10, y + 17, { size: 11, color: COLORS.gold });
-  text(ctx, objectiveProgress(state), x + 10, y + 36, { size: 13, color: COLORS.cream, max: w - 20 });
+  text(ctx, `OBJECTIVE · ${kind}`, x + 10, y + 18, { size: 12, color: COLORS.gold });
+  text(ctx, objectiveProgress(state), x + 10, y + 38, { size: 15, color: COLORS.cream, max: w - 20 });
 }
 
 export function drawLegend(ctx, items, x, y) {
@@ -210,173 +210,207 @@ export function drawLegend(ctx, items, x, y) {
 // ------------------------------------------------------------------ right panel
 
 function header(ctx, label, x, y, w, right) {
-  text(ctx, label, x, y, { size: 11, color: COLORS.gold });
-  if (right) text(ctx, right, x + w, y, { size: 11, color: COLORS.creamDim, align: 'right', max: w - 110, narrow: true });
+  const labelW = text(ctx, label, x, y, { size: 13, color: COLORS.gold });
+  if (right) text(ctx, right, x + w, y, { size: 12, color: COLORS.creamDim, align: 'right', max: w - labelW - 12, narrow: true });
   ctx.fillStyle = COLORS.panelLine;
   ctx.fillRect(x, y + 5, w, 1);
 }
 
 function drawUnitCard(ctx, model, x, y, w) {
   const u = model.cardUnit;
-  const h = 104;
+  const h = 112;
   panel(ctx, x, y, w, h);
   if (!u) {
     const note = model.busyNote ?? 'Click a crew member (or press Enter on one)';
-    text(ctx, model.busyNote ? 'PLEASE WAIT' : 'NO ONE SELECTED', x + 12, y + 34, { size: 11, color: COLORS.muted });
-    wrap(ctx, note, w - 24, `600 13px ${FONT}`).slice(0, 3).forEach((l, i) => text(ctx, l, x + 12, y + 56 + i * 17, { size: 13, color: COLORS.creamDim, weight: '600' }));
+    text(ctx, model.busyNote ? 'PLEASE WAIT' : 'NO ONE SELECTED', x + 12, y + 36, { size: 13, color: COLORS.muted });
+    wrap(ctx, note, w - 24, `600 15px ${FONT}`).slice(0, 3).forEach((l, i) => text(ctx, l, x + 12, y + 62 + i * 20, { size: 15, color: COLORS.creamDim, weight: '600' }));
     return h;
   }
-  portrait(ctx, u, x + 8, y + 8, 64, 88, { scale: 0.95, carrying: model.state.lodestone?.carrier === u.id });
+  portrait(ctx, u, x + 8, y + 8, 64, 96, { scale: 0.95, carrying: model.state.lodestone?.carrier === u.id });
   const crew = u.side === 'crew';
-  text(ctx, u.name.toUpperCase(), x + 82, y + 26, { size: 20, color: crew ? '#c9fff3' : '#ffd8cc', max: w - 92 });
+  text(ctx, u.name.toUpperCase(), x + 82, y + 28, { size: 22, color: crew ? '#c9fff3' : '#ffd8cc', max: w - 92 });
   const sub = crew ? `${CLASSES[u.kind].name.toUpperCase()} · ${CLASSES[u.kind].role}` : u.title.toUpperCase();
-  text(ctx, sub, x + 82, y + 42, { size: 11, color: COLORS.creamDim, narrow: true, max: w - 92 });
+  text(ctx, sub, x + 82, y + 47, { size: 13, color: COLORS.creamDim, narrow: true, max: w - 92 });
   // HP bar
-  const bw = w - 140;
+  const bw = w - 148;
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
-  rr(ctx, x + 82, y + 50, bw, 12, 3);
+  rr(ctx, x + 82, y + 56, bw, 13, 3);
   ctx.fill();
   ctx.fillStyle = crew ? COLORS.crew : COLORS.foe;
-  rr(ctx, x + 82, y + 50, Math.max(3, (bw * u.hp) / u.maxHp), 12, 3);
+  rr(ctx, x + 82, y + 56, Math.max(3, (bw * u.hp) / u.maxHp), 13, 3);
   ctx.fill();
-  text(ctx, `${u.hp}/${u.maxHp}`, x + w - 10, y + 61, { size: 16, align: 'right' });
+  text(ctx, `${u.hp}/${u.maxHp}`, x + w - 10, y + 68, { size: 18, align: 'right' });
   // weight pips: the rule printed on every unit
   const iron = u.iron || u.status.tagged;
   const pips = crew ? weightPips(u.kind) : 3;
-  text(ctx, 'WEIGHT', x + 82, y + 80, { size: 10, color: COLORS.muted });
+  text(ctx, 'WEIGHT', x + 82, y + 89, { size: 12, color: COLORS.muted });
   for (let i = 0; i < 3; i += 1) {
     ctx.fillStyle = i < pips ? (iron ? COLORS.magnet : COLORS.creamDim) : 'rgba(255,255,255,0.12)';
-    rr(ctx, x + 124 + i * 12, y + 72, 9, 9, 2);
+    rr(ctx, x + 134 + i * 13, y + 80, 10, 10, 2);
     ctx.fill();
   }
-  text(ctx, iron ? 'IRON · PULLED' : 'NOT PULLED', x + 164, y + 80, { size: 10, color: iron ? COLORS.magnet : COLORS.creamDim });
-  text(ctx, `MOVE ${u.move}`, x + w - 10, y + 80, { size: 11, color: COLORS.cream, align: 'right' });
+  text(ctx, iron ? 'IRON · PULLED' : 'NOT PULLED', x + 178, y + 89, { size: 12, color: iron ? COLORS.magnet : COLORS.creamDim });
+  text(ctx, `MOVE ${u.move}`, x + w - 10, y + 89, { size: 14, color: COLORS.cream, align: 'right' });
   const st = listStatuses(u);
   st.slice(0, 4).forEach((s, i) => {
     ctx.fillStyle = alpha(s.color, 0.25);
-    rr(ctx, x + 82 + i * 62, y + 86, 58, 13, 3);
+    rr(ctx, x + 82 + i * 62, y + 94, 58, 14, 3);
     ctx.fill();
-    text(ctx, `${s.name.toUpperCase()} ${s.rounds}`, x + 86 + i * 62, y + 96, { size: 9, color: s.color, max: 52 });
+    text(ctx, `${s.name.toUpperCase()} ${s.rounds}`, x + 86 + i * 62, y + 105, { size: 10, color: s.color, max: 52 });
   });
   return h;
 }
 
 function bigNumber(ctx, label, value, x, y, w, color) {
-  text(ctx, value, x + w / 2, y + 30, { size: 30, color, align: 'center' });
-  text(ctx, label, x + w / 2, y + 46, { size: 10, color: COLORS.muted, align: 'center' });
+  text(ctx, value, x + w / 2, y + 34, { size: 34, color, align: 'center' });
+  text(ctx, label, x + w / 2, y + 52, { size: 12, color: COLORS.muted, align: 'center' });
 }
 
 function drawForecast(ctx, model, x, y, w) {
   const f = model.forecast;
-  const h = 238;
+  const h = 264;
   panel(ctx, x, y, w, h, { edge: f ? alpha(COLORS.gold, 0.55) : COLORS.panelEdge });
   if (!f && model.pullReport) {
     const r = model.pullReport;
-    header(ctx, 'THE PULL', x + 10, y + 16, w - 20, 'what the field did');
-    text(ctx, r.title, x + 12, y + 42, { size: 14, color: COLORS.magnet, max: w - 24 });
-    // At most 7 lines at 13 px; the newest slides are the ones kept.
+    header(ctx, 'THE PULL', x + 10, y + 18, w - 20, 'what the field did');
+    text(ctx, r.title, x + 12, y + 46, { size: 16, color: COLORS.magnet, max: w - 24 });
+    // At most 5 lines at 15 px; the newest slides are the ones kept.
     const lines = [];
     for (const line of r.lines.length ? r.lines : ['Nothing slid: no iron was in reach.']) {
-      for (const l of wrap(ctx, line, w - 30, `bold 13px ${FONT}`)) lines.push({ l, hot: line.includes('KO') || line.includes('INTO') });
+      for (const l of wrap(ctx, line, w - 30, `bold 15px ${FONT}`)) lines.push({ l, hot: line.includes('KO') || line.includes('INTO') });
     }
-    lines.slice(0, 7).forEach((row, i) => text(ctx, row.l, x + 14, y + 66 + i * 19, { size: 13, color: row.hot ? COLORS.gold : COLORS.cream }));
-    if (lines.length > 7) text(ctx, `+${lines.length - 7} more in the log`, x + w - 12, y + h - 8, { size: 11, color: COLORS.muted, align: 'right' });
+    lines.slice(0, 5).forEach((row, i) => text(ctx, row.l, x + 14, y + 80 + i * 30, { size: 15, color: row.hot ? COLORS.gold : COLORS.cream }));
+    if (lines.length > 5) text(ctx, `+${lines.length - 5} more in the log`, x + w - 12, y + h - 12, { size: 13, color: COLORS.muted, align: 'right' });
     return h;
   }
   if (!f) {
-    header(ctx, 'FORECAST', x + 10, y + 16, w - 20, model.forecastHint ?? '');
-    const lines = wrap(ctx, model.idleText ?? 'Pick an ability (1-5) and a target to see damage, hit and kill odds and the chain the pull makes of it.', w - 24, `600 12px ${FONT}`);
-    lines.slice(0, 3).forEach((l, i) => text(ctx, l, x + 12, y + 38 + i * 16, { size: 12, color: COLORS.creamDim, weight: '600' }));
+    header(ctx, 'FORECAST', x + 10, y + 18, w - 20, model.forecastHint ?? '');
+    const lines = wrap(ctx, model.idleText ?? 'Pick an ability (1-5) and a target to see damage, hit and kill odds and the chain the pull makes of it.', w - 24, `600 15px ${FONT}`);
+    lines.slice(0, 3).forEach((l, i) => text(ctx, l, x + 12, y + 44 + i * 20, { size: 15, color: COLORS.creamDim, weight: '600' }));
     if (model.pullChain) {
       ctx.fillStyle = alpha(COLORS.magnet, 0.12);
-      rr(ctx, x + 8, y + 92, w - 16, 136, 6);
+      rr(ctx, x + 8, y + 108, w - 16, 140, 6);
       ctx.fill();
-      text(ctx, 'IF YOU END THE TURN NOW', x + 16, y + 110, { size: 10, color: COLORS.magnet });
-      const pl = wrap(ctx, model.pullChain, w - 32, `bold 13px ${FONT}`);
-      pl.slice(0, 6).forEach((l, i) => text(ctx, l, x + 16, y + 130 + i * 17, { size: 13, color: COLORS.cream }));
+      text(ctx, 'IF YOU END THE TURN NOW', x + 16, y + 130, { size: 13, color: COLORS.magnet });
+      const pl = wrap(ctx, model.pullChain, w - 32, `bold 15px ${FONT}`);
+      pl.slice(0, 5).forEach((l, i) => text(ctx, l, x + 16, y + 154 + i * 19, { size: 15, color: COLORS.cream }));
     }
     return h;
   }
-  header(ctx, 'FORECAST', x + 10, y + 16, w - 20, f.title);
+  header(ctx, 'FORECAST', x + 10, y + 18, w - 20, f.title);
   const colW = (w - 20) / 3;
   const colors = [COLORS.bad, COLORS.cream, f.kill > 0 ? COLORS.gold : COLORS.creamDim];
-  f.big.forEach((b, i) => bigNumber(ctx, b.label, b.value, x + 10 + i * colW, y + 22, colW, colors[i]));
-  // itemised breakdown
-  let ly = y + 88;
+  f.big.forEach((b, i) => bigNumber(ctx, b.label, b.value, x + 10 + i * colW, y + 24, colW, colors[i]));
+  // itemised breakdown, 14 px
+  let ly = y + 98;
   const half = (w - 24) / 2;
-  text(ctx, 'DAMAGE', x + 12, ly, { size: 9, color: COLORS.muted });
-  text(ctx, 'HIT CHANCE', x + 14 + half, ly, { size: 9, color: COLORS.muted });
+  text(ctx, 'DAMAGE', x + 12, ly, { size: 12, color: COLORS.muted });
+  text(ctx, 'HIT CHANCE', x + 14 + half, ly, { size: 12, color: COLORS.muted });
   const dmgParts = f.dmgParts.length ? f.dmgParts : [{ label: 'No damage', value: '' }];
   const hitParts = f.hitParts.length ? f.hitParts : [{ label: 'Sure thing', value: 100 }];
   for (let i = 0; i < 4; i += 1) {
-    const yy = ly + 14 + i * 14;
+    const yy = ly + 18 + i * 17;
     const d = dmgParts[i];
     if (d) {
-      text(ctx, d.label, x + 12, yy, { size: 11, color: COLORS.creamDim, narrow: true, weight: '600', max: half - 34 });
-      text(ctx, `${d.value}`, x + 10 + half - 4, yy, { size: 11, color: COLORS.cream, align: 'right', narrow: true });
+      text(ctx, d.label, x + 12, yy, { size: 14, color: COLORS.creamDim, narrow: true, weight: '600', max: half - 40 });
+      text(ctx, `${d.value}`, x + 10 + half - 4, yy, { size: 14, color: COLORS.cream, align: 'right', narrow: true });
     }
     const hp = hitParts[i];
     if (hp) {
-      text(ctx, hp.label, x + 14 + half, yy, { size: 11, color: COLORS.creamDim, narrow: true, weight: '600', max: half - 34 });
+      text(ctx, hp.label, x + 14 + half, yy, { size: 14, color: COLORS.creamDim, narrow: true, weight: '600', max: half - 40 });
       const v = typeof hp.value === 'number' ? (i === 0 ? `${hp.value}%` : `${hp.value > 0 ? '+' : ''}${hp.value}%`) : hp.value;
-      text(ctx, v, x + w - 12, yy, { size: 11, color: typeof hp.value === 'number' && hp.value < 0 && i > 0 ? COLORS.bad : COLORS.cream, align: 'right', narrow: true });
+      text(ctx, v, x + w - 12, yy, { size: 14, color: typeof hp.value === 'number' && hp.value < 0 && i > 0 ? COLORS.bad : COLORS.cream, align: 'right', narrow: true });
     }
   }
   // chain
-  ly = y + 148;
+  ly = y + 172;
   ctx.fillStyle = alpha(COLORS.gold, 0.14);
-  rr(ctx, x + 8, ly, w - 16, 68, 6);
+  rr(ctx, x + 8, ly, w - 16, 70, 6);
   ctx.fill();
-  text(ctx, 'CHAIN', x + 16, ly + 14, { size: 10, color: COLORS.gold });
-  const cl = wrap(ctx, f.chain, w - 32, `bold 12px ${FONT}`);
-  cl.slice(0, 3).forEach((l, i) => text(ctx, l, x + 16, ly + 30 + i * 15, { size: 12, color: COLORS.cream, max: w - 32 }));
-  text(ctx, f.counter, x + 12, y + h - 9, { size: 11, color: f.counter.includes('-') ? COLORS.bad : COLORS.creamDim, narrow: true, max: w - 24 });
+  text(ctx, 'CHAIN', x + 16, ly + 16, { size: 13, color: COLORS.gold });
+  const cl = wrap(ctx, f.chain, w - 32, `bold 15px ${FONT}`);
+  cl.slice(0, 3).forEach((l, i) => text(ctx, l, x + 16, ly + 34 + i * 16, { size: 15, color: COLORS.cream, max: w - 32 }));
+  text(ctx, f.counter, x + 12, y + h - 10, { size: 13, color: f.counter.includes('-') ? COLORS.bad : COLORS.creamDim, narrow: true, max: w - 24 });
   return h;
 }
 
 function drawIntents(ctx, model, x, y, w) {
   const intents = model.intents ?? [];
   const rows = Math.min(intents.length, 5);
-  const h = 30 + Math.max(1, rows) * 19;
+  const h = 32 + Math.max(1, rows) * 26;
   panel(ctx, x, y, w, h);
-  header(ctx, 'ENEMY INTENTS', x + 10, y + 16, w - 20, 'after the pull, exact');
-  if (!intents.length) text(ctx, model.intentNote ?? 'No Ironbound left to act', x + 12, y + 40, { size: 12, color: COLORS.creamDim });
-  if (intents.length > 5) text(ctx, `+${intents.length - 5} more`, x + w - 10, y + 16, { size: 10, color: COLORS.muted, align: 'right' });
+  header(ctx, 'ENEMY INTENTS', x + 10, y + 18, w - 20, 'after the pull, exact');
+  if (!intents.length) text(ctx, model.intentNote ?? 'No Ironbound left to act', x + 12, y + 46, { size: 15, color: COLORS.creamDim });
+  if (intents.length > 5) text(ctx, `+${intents.length - 5} more`, x + w - 10, y + 18, { size: 12, color: COLORS.muted, align: 'right' });
   intents.slice(0, 5).forEach((it, i) => {
-    const yy = y + 38 + i * 19;
+    const yy = y + 46 + i * 26;
     ctx.fillStyle = it.kills ? COLORS.bad : COLORS.foe;
     ctx.beginPath();
-    ctx.arc(x + 15, yy - 4, 3.5, 0, Math.PI * 2);
+    ctx.arc(x + 15, yy - 5, 4, 0, Math.PI * 2);
     ctx.fill();
-    const name = it.name;
-    text(ctx, name, x + 24, yy, { size: 11, color: '#ffd8cc', narrow: true, max: 116 });
+    const foeName = it.name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+    text(ctx, foeName, x + 25, yy, { size: 15, color: '#ffd8cc', narrow: true, max: 122 });
     let what;
     if (it.skip) what = 'stunned, skips';
     else if (it.target) what = `${it.attack} -> ${it.targetName.charAt(0) + it.targetName.slice(1).toLowerCase()}`;
     else what = 'advances';
-    text(ctx, what, x + 144, yy, { size: 11, color: COLORS.cream, narrow: true, weight: '600', max: w - 200 });
-    if (it.target) text(ctx, `-${it.dmg}${it.kills ? ' KO' : ''}`, x + w - 10, yy, { size: 13, color: it.kills ? COLORS.bad : COLORS.foe, align: 'right' });
+    text(ctx, what, x + 152, yy, { size: 15, color: COLORS.cream, narrow: true, weight: '600', max: w - 208 });
+    if (it.target) text(ctx, `-${it.dmg}${it.kills ? ' KO' : ''}`, x + w - 10, yy, { size: 17, color: it.kills ? COLORS.bad : COLORS.foe, align: 'right' });
   });
   return h;
 }
 
-export const LOG_LINES = 7;
+export const LOG_LINES = 5;
 
-/** The battle log: the last 7 lines at most, 13 px. Returns its height. */
+/** The battle log: the last 5 lines at most, 15 px. Returns its height. */
 function drawLog(ctx, model, x, y, w, maxH) {
-  const lineH = 18;
-  const maxLines = Math.max(3, Math.min(LOG_LINES, Math.floor((maxH - 34) / lineH)));
-  const h = 34 + maxLines * lineH;
+  const maxLines = LOG_LINES;
+  const lineH = Math.max(19, Math.min(23, Math.floor((maxH - 38) / maxLines)));
+  const h = Math.min(maxH, 38 + maxLines * lineH);
   panel(ctx, x, y, w, h);
-  header(ctx, 'BATTLE LOG', x + 10, y + 16, w - 20, 'newest last');
+  header(ctx, 'BATTLE LOG', x + 10, y + 18, w - 20, 'newest last');
   const tones = { info: COLORS.creamDim, good: COLORS.good, bad: '#ff9a88', miss: COLORS.miss, pull: COLORS.magnet };
   const lines = [];
   for (let i = model.state.log.length - 1; i >= 0 && lines.length < maxLines; i -= 1) {
     const entry = model.state.log[i];
-    const wrapped = wrap(ctx, entry.text, w - 30, `600 13px ${FONT_NARROW}`);
+    const wrapped = wrap(ctx, entry.text, w - 30, `600 15px ${FONT_NARROW}`);
     for (let j = wrapped.length - 1; j >= 0 && lines.length < maxLines; j -= 1) lines.unshift({ text: wrapped[j], tone: entry.tone, cont: j > 0 });
   }
-  lines.forEach((l, i) => text(ctx, l.text, x + (l.cont ? 20 : 12), y + 36 + i * lineH, { size: 13, color: tones[l.tone] ?? COLORS.creamDim, narrow: true, weight: '600' }));
+  lines.forEach((l, i) => text(ctx, l.text, x + (l.cont ? 22 : 12), y + 42 + i * lineH, { size: 15, color: tones[l.tone] ?? COLORS.creamDim, narrow: true, weight: '600' }));
+  return h;
+}
+
+/**
+ * WHY IT MISSED - FIX, in place of the battle log on the cover: the real miss from earlier in
+ * the scene, its roll against the chance, every modifier that applied, a hit bar with the roll
+ * marked, and the fix computed from those same rules. Five lines: who, roll, parts, bar, fix.
+ */
+function drawMissCard(ctx, miss, x, y, w, maxH) {
+  const h = Math.min(maxH, 196);
+  panel(ctx, x, y, w, h, { edge: alpha(COLORS.miss, 0.6) });
+  header(ctx, 'WHY IT MISSED - FIX', x + 10, y + 18, w - 20, `round ${miss.round}`);
+  text(ctx, `${miss.user} ${miss.ability.toUpperCase()} -> ${miss.victim}`, x + 12, y + 44, { size: 15, color: COLORS.cream, narrow: true, max: w - 24 });
+  text(ctx, `ROLLED ${miss.roll} - NEEDED ${miss.chance} OR LESS`, x + 12, y + 72, { size: 21, color: COLORS.miss, max: w - 24 });
+  const parts = miss.parts
+    .map((p, i) => `${p.label.toUpperCase()} ${i === 0 ? `${p.value}%` : `${p.value > 0 ? '+' : ''}${p.value}%`}`)
+    .join(' · ');
+  const partLines = wrap(ctx, parts, w - 24, `bold 15px ${FONT_NARROW}`).slice(0, 2);
+  partLines.forEach((l, i) => text(ctx, l, x + 12, y + 96 + i * 19, { size: 15, color: COLORS.creamDim, narrow: true }));
+  // Hit bar: filled to the chance, the roll marked where it landed past the end of the fill.
+  const barY = y + 96 + partLines.length * 19 + 8;
+  const barW = w - 24;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  rr(ctx, x + 12, barY, barW, 16, 4);
+  ctx.fill();
+  ctx.fillStyle = COLORS.good;
+  rr(ctx, x + 12, barY, Math.max(6, (barW * miss.chance) / 100), 16, 4);
+  ctx.fill();
+  const rollX = x + 12 + (barW * Math.min(100, miss.roll)) / 100;
+  ctx.fillStyle = COLORS.miss;
+  ctx.fillRect(rollX - 2, barY - 5, 4, 26);
+  text(ctx, `${miss.chance}% HIT`, x + 18, barY + 13, { size: 12, color: '#14240f' });
+  text(ctx, `${miss.roll}`, Math.min(x + w - 16, rollX + 8), barY + 13, { size: 13, color: COLORS.miss });
+  text(ctx, `FIX: ${miss.fix.label} -> ${miss.fix.chance}%`, x + 12, barY + 42, { size: 17, color: COLORS.good, max: w - 24 });
   return h;
 }
 
@@ -384,21 +418,21 @@ function drawLog(ctx, model, x, y, w, maxH) {
 function drawTerrainKey(ctx, model, x, y, w, maxH, regions) {
   const items = model.legend ?? [];
   const open = model.legendOpen && items.length;
-  const rows = open ? Math.min(Math.ceil(items.length / 2), Math.floor((maxH - 28) / 30)) : 0;
-  const h = 26 + rows * 30 + (open ? 4 : 0);
+  const rows = open ? Math.min(Math.ceil(items.length / 2), Math.floor((maxH - 30) / 28)) : 0;
+  const h = 30 + rows * 28 + (open ? 4 : 0);
   panel(ctx, x, y, w, h);
-  text(ctx, `TERRAIN KEY · ${items.length}`, x + 10, y + 17, { size: 11, color: COLORS.gold });
-  text(ctx, open ? 'L or click: hide' : 'L or click: show', x + w - 10, y + 17, { size: 11, color: COLORS.creamDim, align: 'right', narrow: true });
-  if (regions) regions.push({ x, y, w, h: 24, action: { type: 'legend' } });
+  text(ctx, `TERRAIN KEY · ${items.length}`, x + 10, y + 20, { size: 13, color: COLORS.gold });
+  text(ctx, open ? 'L or click: hide' : 'L or click: show', x + w - 10, y + 20, { size: 12, color: COLORS.creamDim, align: 'right', narrow: true });
+  if (regions) regions.push({ x, y, w, h: 28, action: { type: 'legend' } });
   const colW = (w - 16) / 2;
   items.slice(0, rows * 2).forEach((it, i) => {
     const cx = x + 8 + (i % 2) * colW;
-    const cy = y + 28 + Math.floor(i / 2) * 30;
+    const cy = y + 32 + Math.floor(i / 2) * 28;
     ctx.fillStyle = it.color;
     rr(ctx, cx, cy + 2, 13, 13, 3);
     ctx.fill();
-    text(ctx, it.name, cx + 19, cy + 13, { size: 12, color: COLORS.cream, narrow: true, max: colW - 24 });
-    text(ctx, it.legend, cx + 19, cy + 27, { size: 11, color: COLORS.creamDim, narrow: true, weight: '600', max: colW - 24 });
+    text(ctx, it.name, cx + 19, cy + 13, { size: 13, color: COLORS.cream, narrow: true, max: colW - 24 });
+    text(ctx, it.legend, cx + 19, cy + 26, { size: 12, color: COLORS.creamDim, narrow: true, weight: '600', max: colW - 24 });
   });
   return h;
 }
@@ -413,8 +447,12 @@ export function drawRightPanel(ctx, model, regions) {
   y += drawForecast(ctx, model, L.x, y, L.w) + 6;
   y += drawIntents(ctx, model, L.x, y, L.w) + 6;
   const bottom = L.y + L.h;
-  const keyRoom = model.legendOpen ? bottom - y - (34 + 5 * 18) - 6 : 26;
-  y += drawLog(ctx, model, L.x, y, L.w, bottom - y - keyRoom - 6) + 6;
+  const keyRoom = model.legendOpen ? 90 : 30;
+  const cardRoom = bottom - y - keyRoom - 6;
+  // The cover swaps the log for the miss card; every other screen keeps the log.
+  y += (model.coverMiss && model.lastMiss
+    ? drawMissCard(ctx, model.lastMiss, L.x, y, L.w, cardRoom)
+    : drawLog(ctx, model, L.x, y, L.w, cardRoom)) + 6;
   drawTerrainKey(ctx, model, L.x, y, L.w, bottom - y, regions);
 }
 
@@ -665,21 +703,21 @@ export function drawAbilityBar(ctx, model, regions) {
       edge: a.selected ? COLORS.gold : off ? 'rgba(255,255,255,0.08)' : COLORS.panelEdge,
     });
     ctx.fillStyle = off ? '#4a4440' : COLORS.gold;
-    rr(ctx, x + 6, y + 6, 18, 18, 4);
+    rr(ctx, x + 6, y + 6, 20, 20, 4);
     ctx.fill();
-    text(ctx, `${i + 1}`, x + 15, y + 20, { size: 13, color: '#20160f', align: 'center' });
+    text(ctx, `${i + 1}`, x + 16, y + 21, { size: 14, color: '#20160f', align: 'center' });
     drawGlyph(ctx, a.icon, x + cardW - 16, y + 17, off ? '#6a625a' : COLORS.cream);
-    text(ctx, a.name, x + 30, y + 20, { size: 12, color: off ? '#7a7066' : COLORS.cream, max: cardW - 52 });
-    text(ctx, off ? a.reason : a.line1, x + 8, y + 40, { size: 11, color: off ? '#7a7066' : COLORS.gold, narrow: true, max: cardW - 14 });
-    text(ctx, a.line2, x + 8, y + 56, { size: 10, color: off ? '#6a625a' : COLORS.creamDim, narrow: true, weight: '600', max: cardW - 14 });
+    text(ctx, a.name, x + 32, y + 21, { size: 13, color: off ? '#7a7066' : COLORS.cream, max: cardW - 54 });
+    // One big line only: the odds and the damage, or the status it leaves. No small print.
+    text(ctx, off && a.reason !== 'wait' ? a.reason : a.big, x + 8, y + 52, { size: 16, color: off ? '#7a7066' : COLORS.gold, narrow: true, max: cardW - 14 });
     if (!off && regions) regions.push({ x, y, w: cardW, h: L.h, action: { type: 'ability', id: a.id } });
   });
   // Undo and End Turn.
   const ux = L.x + 5 * (cardW + gap);
   const uw = 96;
   panel(ctx, ux, L.y, uw, L.h, { edge: model.canUndo ? COLORS.panelEdge : 'rgba(255,255,255,0.08)' });
-  text(ctx, 'UNDO MOVE', ux + uw / 2, L.y + 28, { size: 12, color: model.canUndo ? COLORS.cream : '#6a625a', align: 'center' });
-  text(ctx, '[Z]', ux + uw / 2, L.y + 46, { size: 11, color: COLORS.muted, align: 'center' });
+  text(ctx, 'UNDO MOVE', ux + uw / 2, L.y + 28, { size: 13, color: model.canUndo ? COLORS.cream : '#6a625a', align: 'center' });
+  text(ctx, '[Z]', ux + uw / 2, L.y + 48, { size: 12, color: COLORS.muted, align: 'center' });
   if (model.canUndo && regions) regions.push({ x: ux, y: L.y, w: uw, h: L.h, action: { type: 'undo' } });
   const ex = ux + uw + gap;
   const ew = L.x + L.w - ex;
@@ -692,13 +730,37 @@ export function drawAbilityBar(ctx, model, regions) {
   ctx.stroke();
   text(ctx, confirm ? 'CONFIRM END TURN?' : 'END TURN', ex + ew / 2, L.y + 28, { size: confirm ? 14 : 18, color: '#fff4dc', align: 'center' });
   const sub = confirm ? 'E / Enter again · Esc cancels' : model.crewLeft ? `${model.crewLeft} crew still to act [E]` : 'all crew acted [E]';
-  text(ctx, sub, ex + ew / 2, L.y + 48, { size: 11, color: '#ffe2b8', align: 'center', narrow: true });
+  text(ctx, sub, ex + ew / 2, L.y + 49, { size: 12, color: '#ffe2b8', align: 'center', narrow: true });
   if (regions) regions.push({ x: ex, y: L.y, w: ew, h: L.h, action: { type: 'end' } });
 }
 
 export function drawHints(ctx, line) {
   const L = LAYOUT.hints;
-  text(ctx, line, L.x + 2, L.y + 14, { size: 11, color: COLORS.creamDim, narrow: true, weight: '600', max: L.w });
+  text(ctx, line, L.x + 2, L.y + 15, { size: 12, color: COLORS.creamDim, narrow: true, weight: '600', max: L.w });
+}
+
+/**
+ * The PLAN ribbon under the board: the whole turn in one line, from the forecast and the exact
+ * intents. It sits over the water at the board's foot, above the ability bar.
+ */
+export function drawPlanRibbon(ctx, plan) {
+  if (!plan) return;
+  const x = LAYOUT.board.x + 8;
+  const w = LAYOUT.board.w - 16;
+  const y = LAYOUT.bar.y - 42;
+  ctx.fillStyle = 'rgba(24,19,16,0.92)';
+  rr(ctx, x, y, w, 36, 8);
+  ctx.fill();
+  ctx.strokeStyle = alpha(COLORS.gold, 0.65);
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  let size = 17;
+  ctx.font = `bold ${size}px ${FONT_NARROW}`;
+  while (size > 13 && ctx.measureText(plan).width > w - 28) {
+    size -= 1;
+    ctx.font = `bold ${size}px ${FONT_NARROW}`;
+  }
+  text(ctx, plan, x + w / 2, y + 24, { size, color: COLORS.cream, align: 'center', narrow: true, max: w - 24 });
 }
 
 /** The content strip with the counts from the data tables, full width along the very bottom (the cover shows it). */
@@ -726,23 +788,31 @@ export function drawBanner(ctx, label, sub, color) {
   ctx.lineWidth = 2;
   ctx.stroke();
   text(ctx, label, x + w / 2, y + 30, { size: 26, color, align: 'center' });
-  if (sub) text(ctx, sub, x + w / 2, y + 48, { size: 12, color: COLORS.cream, align: 'center', max: w - 20 });
+  if (sub) text(ctx, sub, x + w / 2, y + 49, { size: 13, color: COLORS.cream, align: 'center', max: w - 20 });
 }
 
-/** A combo callout ("CHAIN PULL x3"). */
+/** A combo callout ("CHAIN PULL x3", or the forecast's "1 INTO THE PIT!"). */
 export function drawCallout(ctx, label, sub, x, y) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-0.06);
-  ctx.font = `bold 34px ${FONT}`;
-  const w = Math.max(ctx.measureText(label).width, 160) + 40;
+  let size = 34;
+  ctx.font = `bold ${size}px ${FONT}`;
+  while (size > 22 && ctx.measureText(label).width > 330) {
+    size -= 2;
+    ctx.font = `bold ${size}px ${FONT}`;
+  }
+  ctx.font = `bold 14px ${FONT_NARROW}`;
+  const subW = sub ? ctx.measureText(sub).width : 0;
+  ctx.font = `bold ${size}px ${FONT}`;
+  const w = Math.max(ctx.measureText(label).width, subW, 160) + 40;
   ctx.fillStyle = '#ffcf4a';
-  rr(ctx, -w / 2, -30, w, sub ? 66 : 46, 10);
+  rr(ctx, -w / 2, -30, w, sub ? 68 : 46, 10);
   ctx.fill();
   ctx.strokeStyle = '#4a2a10';
   ctx.lineWidth = 3;
   ctx.stroke();
-  text(ctx, label, 0, 4, { size: 34, color: '#3a1a08', align: 'center' });
-  if (sub) text(ctx, sub, 0, 26, { size: 13, color: '#5a2a10', align: 'center' });
+  text(ctx, label, 0, 4, { size, color: '#3a1a08', align: 'center' });
+  if (sub) text(ctx, sub, 0, 27, { size: 14, color: '#5a2a10', align: 'center', narrow: true });
   ctx.restore();
 }

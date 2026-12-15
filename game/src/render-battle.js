@@ -8,7 +8,7 @@ import { objectiveTiles } from './objectives.js';
 import { drawBoard, drawFieldArcs, drawScene, themeForRegion } from './render-board.js';
 import { drawHpBar, drawUnit, figureHeight } from './render-figures.js';
 import {
-  BANNER_SLOT, LAYOUT, drawAbilityBar, drawBanner, drawCallout, drawContentStrip, drawGauge, drawHints, drawObjective, drawRightPanel, drawTopBar, drawTurnOrder,
+  BANNER_SLOT, LAYOUT, drawAbilityBar, drawBanner, drawCallout, drawContentStrip, drawGauge, drawHints, drawObjective, drawPlanRibbon, drawRightPanel, drawTopBar, drawTurnOrder,
 } from './render-ui.js';
 import {
   TINTS, bubbleSize, drawEndChip, drawForecastBubble, drawIntentBadge, drawIntentLine, drawPathDots, drawPopup, drawSlideArrows, endChipSize, intentBadgeSize, popupSize, tintTile,
@@ -257,12 +257,15 @@ export function drawBattle(ctx, session, view, proj, regions, hitboxes) {
   drawRightPanel(ctx, {
     state, cardUnit: view.cardUnit, forecast: view.forecast, intents: view.intents, intentNote, pullChain: view.pullChain, idleText: view.idleText,
     pullReport: view.pullReport, busyNote: view.busyNote, legend, legendOpen: !!ui.legendOpen,
+    lastMiss: view.lastMiss, coverMiss: view.coverMiss,
   }, regions);
   drawAbilityBar(ctx, { abilities: view.abilities, canUndo: !!ui.undo && !view.busy, confirmEnd: ui.confirmEnd, crewLeft: view.crewLeft }, regions);
+  if (view.plan) drawPlanRibbon(ctx, view.plan);
   if (session.showStrip) drawContentStrip(ctx);
   else drawHints(ctx, HINT_LINE);
   const calloutOn = session.callout && session.time < session.callout.until;
   if (calloutOn) drawCallout(ctx, session.callout.label, session.callout.sub, BANNER_SLOT.x, BANNER_SLOT.y + 4);
+  else if (view.callout && !ui.confirmEnd) drawCallout(ctx, view.callout.label, view.callout.sub, BANNER_SLOT.x, BANNER_SLOT.y + 4);
   else if (session.banner) drawBanner(ctx, session.banner.label, session.banner.sub, session.banner.color);
   if (ui.confirmEnd) drawBanner(ctx, 'END THE CREW TURN?', `${view.crewLeft} crew still to act · E or Enter confirms · Esc cancels`, COLORS.gold);
 }
